@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * DevDrill Design Tokens — Theme 2 (Emerald & Slate)
+ * Default: Dark Mode (#090E11 canvas + #10B981 emerald)
+ * Light Mode: toggled via [data-theme="light"] on <html>
+ */
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #090e11;
+  --bg-surface: #11181c;
+  --bg-surface-alt: #162026;
+  --bg-sidebar: #0d1317;
+  --border-default: #1e2b32;
+
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+
+  --brand-primary: #10b981;
+  --brand-hover: #34d399;
+  --brand-on-primary: #042f2e;
+  --brand-soft-bg: rgba(16, 185, 129, 0.14);
+  --brand-soft-text: #34d399;
+
+  --status-warn-bg: rgba(245, 158, 11, 0.14);
+  --status-warn-text: #fbbf24;
+  --status-danger-bg: rgba(239, 68, 68, 0.14);
+  --status-danger-text: #f87171;
+
+  --code-bg: #060a0c;
+  --code-border: #1e2b32;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #f1f5f9;
+  --bg-sidebar: #ffffff;
+  --border-default: #e2e8f0;
+
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+
+  --brand-primary: #10b981;
+  --brand-hover: #059669;
+  --brand-on-primary: #ffffff;
+  --brand-soft-bg: #ecfdf5;
+  --brand-soft-text: #047857;
+
+  --status-warn-bg: #fef3c7;
+  --status-warn-text: #b45309;
+  --status-danger-bg: #fee2e2;
+  --status-danger-text: #b91c1c;
+
+  --code-bg: #0f172a;
+  --code-border: #1e293b;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-alt: var(--bg-surface-alt);
+  --color-sidebar: var(--bg-sidebar);
+  --color-border-subtle: var(--border-default);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-foreground: var(--text-primary);
+  --color-muted: var(--text-muted);
+
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-on-primary);
+  --color-brand-soft: var(--brand-soft-bg);
+  --color-brand-soft-foreground: var(--brand-soft-text);
+
+  --color-warn-bg: var(--status-warn-bg);
+  --color-warn-text: var(--status-warn-text);
+  --color-danger-bg: var(--status-danger-bg);
+  --color-danger-text: var(--status-danger-text);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-fa: var(--font-vazirmatn), var(--font-inter), Tahoma, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+html[dir="rtl"] body {
+  font-family: var(--font-fa);
+}
+
+/* Code blocks stay LTR even inside Persian RTL views */
+pre,
+code {
+  direction: ltr;
+  text-align: left;
+  font-family: var(--font-mono);
 }

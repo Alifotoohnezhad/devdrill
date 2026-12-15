@@ -1,0 +1,138 @@
+// DevDrill — PostgreSQL Relational Schema (Prisma ORM)
+// Activate once PostgreSQL is configured:
+//   npm install prisma @prisma/client @prisma/adapter-pg pg dotenv
+//   npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Locale {
+  en
+  fa
+}
+
+enum ThemeMode {
+  dark
+  light
+}
+
+enum SeniorityLevel {
+  JUNIOR
+  MID_LEVEL
+  SENIOR
+  STAFF
+}
+
+enum InterviewMode {
+  STANDARD
+  WEAK_TOPICS
+  RESUME_BASED
+}
+
+enum InterviewStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum MessageRole {
+  SYSTEM
+  ASSISTANT
+  USER
+}
+
+model User {
+  id            String             @id @default(cuid())
+  name          String
+  email         String             @unique
+  passwordHash  String?
+  avatarUrl     String?
+  primaryDomain String             @default("fullstack")
+  language      Locale             @default(en)
+  theme         ThemeMode          @default(dark)
+  resumes       Resume[]
+  sessions      InterviewSession[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([email])
+}
+
+model Resume {
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName        String
+  fileUrl         String?
+  extractedText   String             @db.Text
+  detectedSkills  String[]
+  atsScore        Int?
+  atsSuggestions  String[]
+  sessions        InterviewSession[]
+  createdAt       DateTime           @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model InterviewSession {
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeId        String?
+  resume          Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  parentSessionId String?            // Linked when launched from "Practice Weak Topics"
+  domain          String             // frontend | backend | fullstack | mobile | devops | aiml | security | qa | gamedev
+  techStack       String[]
+  targetLevel     SeniorityLevel     @default(MID_LEVEL)
+  mode            InterviewMode      @default(STANDARD)
+  focusTopics     String[]           // Populated for WEAK_TOPICS drills
+  questionCount   Int                @default(5)
+  status          InterviewStatus    @default(IN_PROGRESS)
+  durationSeconds Int                @default(0)
+  messages        InterviewMessage[]
+  report          EvaluationReport?
+  createdAt       DateTime           @default(now())
+  completedAt     DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, domain])
+}
+
+model InterviewMessage {
+  id          String           @id @default(cuid())
+  sessionId   String
+  session     InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role        MessageRole
+  content     String           @db.Text
+  codeSnippet String?          @db.Text
+  orderIndex  Int
+  createdAt   DateTime         @default(now())
+
+  @@index([sessionId, orderIndex])
+}
+
+model EvaluationReport {
+  id                String           @id @default(cuid())
+  sessionId         String           @unique
+  session           InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  overallScore      Int              // 0 - 100
+  assessedLevel     SeniorityLevel   // JUNIOR | MID_LEVEL | SENIOR | STAFF
+  levelSummary      String           @db.Text
+  nextLevelAdvice   String           @db.Text
+  technicalAccuracy Int
+  problemSolving    Int
+  codeQuality       Int
+  communication     Int
+  strengths         String[]
+  weakTopics        String[]         // Fuels 1-click "Practice Weak Topics" drills
+  questionReviews   Json             // Structured array validated via Zod
+  createdAt         DateTime         @default(now())
+
+  @@index([assessedLevel])
+}
