@@ -2,7 +2,7 @@
 
 /*
  * DevDrill Design Tokens — Theme 2 (Emerald & Slate)
- * Default: Dark Mode (#090E11 canvas + #10B981 emerald)
+ * Default: Dark Mode (#090E11 canvas + #11181C surface + #10B981 emerald)
  * Light Mode: toggled via [data-theme="light"] on <html>
  */
 :root,
@@ -11,9 +11,12 @@
   --bg-surface: #11181c;
   --bg-surface-alt: #162026;
   --bg-sidebar: #0d1317;
+  --bg-elevated: #18232a;
   --border-default: #1e2b32;
+  --border-strong: #2b3c46;
 
   --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
 
   --brand-primary: #10b981;
@@ -21,14 +24,20 @@
   --brand-on-primary: #042f2e;
   --brand-soft-bg: rgba(16, 185, 129, 0.14);
   --brand-soft-text: #34d399;
+  --brand-border: rgba(16, 185, 129, 0.35);
 
   --status-warn-bg: rgba(245, 158, 11, 0.14);
   --status-warn-text: #fbbf24;
   --status-danger-bg: rgba(239, 68, 68, 0.14);
   --status-danger-text: #f87171;
+  --status-info-bg: rgba(56, 189, 248, 0.14);
+  --status-info-text: #38bdf8;
 
   --code-bg: #060a0c;
   --code-border: #1e2b32;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --shadow-glow: 0 0 28px rgba(16, 185, 129, 0.14);
 }
 
 [data-theme="light"] {
@@ -36,9 +45,12 @@
   --bg-surface: #ffffff;
   --bg-surface-alt: #f1f5f9;
   --bg-sidebar: #ffffff;
+  --bg-elevated: #ffffff;
   --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
 
   --text-primary: #0f172a;
+  --text-secondary: #334155;
   --text-muted: #64748b;
 
   --brand-primary: #10b981;
@@ -46,14 +58,20 @@
   --brand-on-primary: #ffffff;
   --brand-soft-bg: #ecfdf5;
   --brand-soft-text: #047857;
+  --brand-border: rgba(16, 185, 129, 0.4);
 
   --status-warn-bg: #fef3c7;
   --status-warn-text: #b45309;
   --status-danger-bg: #fee2e2;
   --status-danger-text: #b91c1c;
+  --status-info-bg: #e0f2fe;
+  --status-info-text: #0369a1;
 
   --code-bg: #0f172a;
   --code-border: #1e293b;
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.04);
+  --shadow-glow: 0 0 24px rgba(16, 185, 129, 0.12);
 }
 
 @theme inline {
@@ -61,9 +79,12 @@
   --color-surface: var(--bg-surface);
   --color-surface-alt: var(--bg-surface-alt);
   --color-sidebar: var(--bg-sidebar);
+  --color-elevated: var(--bg-elevated);
   --color-border-subtle: var(--border-default);
+  --color-border-strong: var(--border-strong);
 
   --color-foreground: var(--text-primary);
+  --color-secondary: var(--text-secondary);
   --color-muted: var(--text-muted);
 
   --color-brand: var(--brand-primary);
@@ -71,31 +92,90 @@
   --color-brand-foreground: var(--brand-on-primary);
   --color-brand-soft: var(--brand-soft-bg);
   --color-brand-soft-foreground: var(--brand-soft-text);
+  --color-brand-border: var(--brand-border);
 
   --color-warn-bg: var(--status-warn-bg);
   --color-warn-text: var(--status-warn-text);
   --color-danger-bg: var(--status-danger-bg);
   --color-danger-text: var(--status-danger-text);
+  --color-info-bg: var(--status-info-bg);
+  --color-info-text: var(--status-info-text);
+  --color-code-bg: var(--code-bg);
+  --color-code-border: var(--code-border);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-fa: var(--font-vazirmatn), var(--font-inter), Tahoma, sans-serif;
+  --font-fa: var(--font-iransans), var(--font-inter), Tahoma, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overflow-x: hidden;
 }
 
-html[dir="rtl"] body {
+html[dir="rtl"] body,
+html[dir="rtl"] button,
+html[dir="rtl"] input,
+html[dir="rtl"] textarea,
+html[dir="rtl"] select {
   font-family: var(--font-fa);
 }
 
 /* Code blocks stay LTR even inside Persian RTL views */
 pre,
-code {
+code,
+.code-ltr {
   direction: ltr;
   text-align: left;
+  unicode-bidi: isolate;
   font-family: var(--font-mono);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Print / PDF Export clean formatting */
+@media print {
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    --bg-canvas: #ffffff !important;
+    --bg-surface: #ffffff !important;
+    --bg-surface-alt: #f8fafc !important;
+    --text-primary: #0f172a !important;
+    --text-secondary: #334155 !important;
+    --text-muted: #475569 !important;
+    --border-default: #cbd5e1 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
 }

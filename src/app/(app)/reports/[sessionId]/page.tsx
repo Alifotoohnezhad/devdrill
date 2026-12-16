@@ -1,21 +1,88 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { resolveActor } from "@/lib/auth/session";
+import { getLocalizedEvaluationReportDetails } from "@/services/evaluation/evaluation.service";
+import {
+  ReportDetailView,
+  type ReportDetailDTO,
+} from "@/features/report/report-detail-view";
+import { DashboardSkeleton } from "@/components/ui/skeleton";
+import { AppError } from "@/lib/utils/api-response";
+import type { Locale } from "@/types";
 
-export const metadata: Metadata = {
-  title: "Evaluation Report",
-};
+async function ReportDetailContent({
+  paramsPromise,
+}: {
+  paramsPromise: Promise<{ sessionId: string }>;
+}) {
+  const { sessionId } = await paramsPromise;
+  let actor;
+  try {
+    actor = await resolveActor(true);
+  } catch {
+    redirect(`/login?callbackUrl=/reports/${sessionId}`);
+  }
 
-export default async function ReportPage({
+  const cookieStore = await cookies();
+  const rawLocale = cookieStore.get("devdrill_locale")?.value;
+  const requestedLocale: Locale | undefined =
+    rawLocale === "fa" ? "fa" : rawLocale === "en" ? "en" : undefined;
+
+  let dto: ReportDetailDTO;
+  let loadedLocale: Locale;
+  try {
+    const { session, report, parentComparison, locale } =
+      await getLocalizedEvaluationReportDetails(
+        sessionId,
+        actor,
+        requestedLocale,
+      );
+
+    loadedLocale = locale;
+    dto = {
+      sessionId: session.id,
+      domain: session.domain,
+      techStack: session.techStack,
+      mode: session.mode,
+      createdAt: report.createdAt.toISOString(),
+      overallScore: report.overallScore,
+      assessedLevel: report.assessedLevel,
+      confidence: report.confidence,
+      levelSummary: report.levelSummary,
+      nextLevelAdvice: report.nextLevelAdvice,
+      technicalAccuracy: report.technicalAccuracy,
+      problemSolving: report.problemSolving,
+      codeQuality: report.codeQuality,
+      communication: report.communication,
+      strengths: report.strengths,
+      weakTopics: report.weakTopics,
+      evidence: report.evidence,
+      recommendedNextSkills: report.recommendedNextSkills,
+      practiceRecommendations: report.practiceRecommendations,
+      questionReviews: report.questionReviews,
+      assistedWithHints: report.assistedWithHints,
+      evaluationVersion: report.evaluationVersion,
+      parentComparison,
+    };
+  } catch (error) {
+    if (error instanceof AppError && error.statusCode === 401) {
+      redirect(`/login?callbackUrl=/reports/${sessionId}`);
+    }
+    notFound();
+  }
+
+  return <ReportDetailView report={dto} initialLocale={loadedLocale} />;
+}
+
+export default function ReportDetailPage({
   params,
 }: {
   params: Promise<{ sessionId: string }>;
 }) {
-  const { sessionId } = await params;
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
-      <h1 className="text-2xl font-extrabold">Evaluation &amp; Seniority Report</h1>
-      <p className="text-sm text-muted">
-        Report for Session: <code className="text-brand">{sessionId}</code>
-      </p>
-    </main>
+    <Suspense fallback={<DashboardSkeleton />}>
+      <ReportDetailContent paramsPromise={params} />
+    </Suspense>
   );
 }

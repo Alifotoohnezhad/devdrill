@@ -1,7 +1,4 @@
-// DevDrill — PostgreSQL Relational Schema (Prisma ORM)
-// Activate once PostgreSQL is configured:
-//   npm install prisma @prisma/client @prisma/adapter-pg pg dotenv
-//   npx prisma migrate dev --name init
+// DevDrill — Production PostgreSQL Schema (Prisma ORM 7 + @prisma/adapter-pg)
 
 generator client {
   provider = "prisma-client"
@@ -29,6 +26,12 @@ enum SeniorityLevel {
   STAFF
 }
 
+enum AssessmentConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 enum InterviewMode {
   STANDARD
   WEAK_TOPICS
@@ -36,9 +39,22 @@ enum InterviewMode {
 }
 
 enum InterviewStatus {
+  CREATED
+  PREPARING
+  READY
   IN_PROGRESS
+  EVALUATING
   COMPLETED
-  ABANDONED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum ResumeProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
 }
 
 enum MessageRole {
@@ -47,92 +63,351 @@ enum MessageRole {
   USER
 }
 
+enum VerificationTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum UsageOperation {
+  INTERVIEW_GENERATION
+  FOLLOW_UP
+  HINT
+  RESUME_ANALYSIS
+  ATS_EVALUATION
+  INTERVIEW_EVALUATION
+  WEAK_TOPIC_GENERATION
+}
+
+enum UsageRequestStatus {
+  RESERVED
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum SubscriptionPlan {
+  FREE
+  PRO
+  TEAM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+}
+
+// 1. User
 model User {
   id            String             @id @default(cuid())
   name          String
   email         String             @unique
+  emailVerified DateTime?
   passwordHash  String?
-  avatarUrl     String?
-  primaryDomain String             @default("fullstack")
-  language      Locale             @default(en)
-  theme         ThemeMode          @default(dark)
+  image         String?
+  primaryDomain  String             @default("fullstack")
+  language       Locale             @default(en)
+  theme          ThemeMode          @default(dark)
+  sessionVersion Int                @default(1)
+  accounts       Account[]
+  sessions      Session[]
   resumes       Resume[]
-  sessions      InterviewSession[]
+  interviews    InterviewSession[]
+  usageLedgers  UsageLedger[]
+  subscription  Subscription?
+  auditLogs     AuditLog[]
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
   @@index([email])
+  @@index([createdAt])
 }
 
+// 2. OAuth Account (Auth.js compatible)
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?  @db.Text
+  access_token      String?  @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?  @db.Text
+  session_state     String?
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+// Auth.js Database Session (supports revocation on password change)
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// 3. VerificationToken (Single-use with expiration)
+model VerificationToken {
+  id         String                @id @default(cuid())
+  identifier String
+  token      String                @unique
+  type       VerificationTokenType @default(EMAIL_VERIFICATION)
+  expires    DateTime
+  usedAt     DateTime?
+  createdAt  DateTime              @default(now())
+
+  @@unique([identifier, token])
+  @@index([identifier, type])
+  @@index([expires])
+}
+
+// 4. Resume (Private storage + ATS pipeline)
 model Resume {
-  id              String             @id @default(cuid())
-  userId          String
-  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fileName        String
-  fileUrl         String?
-  extractedText   String             @db.Text
-  detectedSkills  String[]
-  atsScore        Int?
-  atsSuggestions  String[]
-  sessions        InterviewSession[]
-  createdAt       DateTime           @default(now())
+  id               String                 @id @default(cuid())
+  userId           String
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filePath         String
+  originalFileName String
+  mimeType         String
+  fileSize         Int
+  extractedText    String                 @db.Text
+  detectedSkills   String[]
+  detectedProjects Json                   @default("[]")
+  atsScore         Int?
+  atsSuggestions   String[]
+  atsBreakdown     Json?
+  processingStatus ResumeProcessingStatus @default(PENDING)
+  errorMessage     String?
+  sessions         InterviewSession[]
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@index([userId, createdAt])
+  @@index([userId, processingStatus])
 }
 
+// 5. InterviewSession (Full state machine + weak-topic lineage + guest isolation)
 model InterviewSession {
-  id              String             @id @default(cuid())
-  userId          String
-  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  resumeId        String?
-  resume          Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
-  parentSessionId String?            // Linked when launched from "Practice Weak Topics"
-  domain          String             // frontend | backend | fullstack | mobile | devops | aiml | security | qa | gamedev
-  techStack       String[]
-  targetLevel     SeniorityLevel     @default(MID_LEVEL)
-  mode            InterviewMode      @default(STANDARD)
-  focusTopics     String[]           // Populated for WEAK_TOPICS drills
-  questionCount   Int                @default(5)
-  status          InterviewStatus    @default(IN_PROGRESS)
-  durationSeconds Int                @default(0)
-  messages        InterviewMessage[]
-  report          EvaluationReport?
-  createdAt       DateTime           @default(now())
-  completedAt     DateTime?
+  id                   String              @id @default(cuid())
+  userId               String?
+  user                 User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestTokenHash       String?
+  resumeId             String?
+  resume               Resume?             @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  parentSessionId      String?
+  parentSession        InterviewSession?   @relation("PracticeLineage", fields: [parentSessionId], references: [id], onDelete: SetNull)
+  childSessions        InterviewSession[]  @relation("PracticeLineage")
+  domain               String
+  techStack            String[]
+  targetLevel          SeniorityLevel      @default(MID_LEVEL)
+  assessedLevel        SeniorityLevel?
+  mode                 InterviewMode       @default(STANDARD)
+  status               InterviewStatus     @default(CREATED)
+  language             Locale              @default(en)
+  questionCount        Int                 @default(5)
+  durationSeconds      Int                 @default(0)
+  currentQuestionIndex Int                 @default(0)
+  assistedWithHints    Boolean             @default(false)
+  hintsUsedCount       Int                 @default(0)
+  focusTopics           String[]
+  startedAt             DateTime?
+  completedAt           DateTime?
+  expiresAt             DateTime?
+  activeStreamLockUntil DateTime?
+  questions             InterviewQuestion[]
+  messages             InterviewMessage[]
+  report               EvaluationReport?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   @@index([userId, createdAt])
   @@index([userId, domain])
+  @@index([userId, status])
+  @@index([guestTokenHash, createdAt])
+  @@index([parentSessionId])
 }
 
-model InterviewMessage {
-  id          String           @id @default(cuid())
-  sessionId   String
-  session     InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  role        MessageRole
-  content     String           @db.Text
-  codeSnippet String?          @db.Text
-  orderIndex  Int
-  createdAt   DateTime         @default(now())
+// 6. InterviewQuestion
+model InterviewQuestion {
+  id               String               @id @default(cuid())
+  sessionId        String
+  session          InterviewSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionText     String               @db.Text
+  questionType     String               @default("TECHNICAL")
+  difficulty       SeniorityLevel       @default(MID_LEVEL)
+  topic            String
+  expectedConcepts String[]
+  orderIndex       Int
+  messages         InterviewMessage[]
+  evaluations      QuestionEvaluation[]
+  createdAt        DateTime             @default(now())
 
+  @@unique([sessionId, orderIndex])
   @@index([sessionId, orderIndex])
 }
 
+// 7. InterviewMessage
+model InterviewMessage {
+  id          String             @id @default(cuid())
+  sessionId   String
+  session     InterviewSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId  String?
+  question    InterviewQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  role        MessageRole
+  content         String             @db.Text
+  codeSnippet     String?            @db.Text
+  metadata        Json?
+  clientMessageId String?
+  orderIndex      Int
+  createdAt       DateTime           @default(now())
+
+  @@unique([sessionId, orderIndex])
+  @@unique([sessionId, clientMessageId])
+  @@index([sessionId, orderIndex])
+  @@index([questionId])
+}
+
+// 8. EvaluationReport
 model EvaluationReport {
-  id                String           @id @default(cuid())
-  sessionId         String           @unique
-  session           InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  overallScore      Int              // 0 - 100
-  assessedLevel     SeniorityLevel   // JUNIOR | MID_LEVEL | SENIOR | STAFF
-  levelSummary      String           @db.Text
-  nextLevelAdvice   String           @db.Text
-  technicalAccuracy Int
-  problemSolving    Int
-  codeQuality       Int
-  communication     Int
-  strengths         String[]
-  weakTopics        String[]         // Fuels 1-click "Practice Weak Topics" drills
-  questionReviews   Json             // Structured array validated via Zod
-  createdAt         DateTime         @default(now())
+  id                      String               @id @default(cuid())
+  sessionId               String               @unique
+  session                 InterviewSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  overallScore            Int
+  assessedLevel           SeniorityLevel
+  confidence              AssessmentConfidence @default(MEDIUM)
+  levelSummary            String               @db.Text
+  nextLevelAdvice         String               @db.Text
+  technicalAccuracy       Int
+  problemSolving          Int
+  codeQuality             Int
+  communication           Int
+  strengths               String[]
+  weakTopics              String[]
+  evidence                String[]
+  recommendedNextSkills   String[]
+  practiceRecommendations String[]
+  questionReviews         Json
+  localizedContent        Json?
+  assistedWithHints       Boolean              @default(false)
+  evaluationVersion       String               @default("v1.0.0")
+  questionEvaluations     QuestionEvaluation[]
+  createdAt               DateTime             @default(now())
 
   @@index([assessedLevel])
+  @@index([createdAt])
+}
+
+// 9. QuestionEvaluation
+model QuestionEvaluation {
+  id                     String             @id @default(cuid())
+  reportId               String
+  report                 EvaluationReport   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  questionId             String?
+  question               InterviewQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  questionIndex          Int
+  score                  Int
+  technicalCorrectness   Int
+  reasoning              Int
+  completeness           Int
+  codeQuality            Int
+  communication          Int
+  evidenceReferences     String[]
+  feedback               String             @db.Text
+  improvementSuggestions String[]
+  idealAnswer            String             @db.Text
+  createdAt              DateTime           @default(now())
+
+  @@index([reportId, questionIndex])
+  @@index([questionId])
+}
+
+// 10. UsageLedger
+model UsageLedger {
+  id               String             @id @default(cuid())
+  userId           String?
+  user             User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestIdentifier  String?
+  operation        UsageOperation
+  provider         String
+  model            String
+  inputTokens      Int                @default(0)
+  outputTokens     Int                @default(0)
+  estimatedCostUsd Float              @default(0)
+  requestStatus    UsageRequestStatus @default(RESERVED)
+  requestId        String?
+  createdAt        DateTime           @default(now())
+
+  @@index([userId, createdAt])
+  @@index([guestIdentifier, createdAt])
+  @@index([operation, createdAt])
+}
+
+// 11. Subscription (Prepared for FREE / PRO / TEAM — no fake billing)
+model Subscription {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan               SubscriptionPlan   @default(FREE)
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime           @default(now())
+  currentPeriodEnd   DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([plan, status])
+}
+
+// 12. AuditLog
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorEmail String?
+  action     String
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
+
+// 13. IdempotencyKey
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  userId       String?
+  scope        String
+  requestHash  String?
+  inProgress   Boolean  @default(true)
+  statusCode   Int?
+  responseBody Json?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId, scope])
+}
+
+// Distributed PostgreSQL Rate Limit Bucket (fallback when Redis is not configured)
+model RateLimitBucket {
+  id        String   @id
+  count     Int      @default(1)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
 }

@@ -1,16 +1,53 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
+import { getCurrentUser } from "@/lib/auth/session";
+import { listUserResumes } from "@/services/resume/resume.service";
+import { isDomainId } from "@/config/domains";
+import { SetupView, type ResumeSummaryItem } from "@/features/setup/setup-view";
+import { DashboardSkeleton } from "@/components/ui/skeleton";
+import type { DomainId } from "@/types";
 
-export const metadata: Metadata = {
-  title: "New Technical Drill",
-};
+async function SetupContent({
+  searchParamsPromise,
+}: {
+  searchParamsPromise: Promise<{ domain?: string }>;
+}) {
+  const [user, resolvedSearchParams] = await Promise.all([
+    getCurrentUser(),
+    searchParamsPromise,
+  ]);
+  let resumes: ResumeSummaryItem[] = [];
 
-export default function SetupPage() {
+  if (user) {
+    const raw = await listUserResumes(user.id);
+    resumes = raw.map((r) => ({
+      ...r,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  const queryDomain = resolvedSearchParams.domain;
+  const defaultDomain: DomainId =
+    queryDomain && isDomainId(queryDomain)
+      ? queryDomain
+      : (user?.primaryDomain ?? "fullstack");
+
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
-      <h1 className="text-2xl font-extrabold">Configure New Technical Drill</h1>
-      <p className="text-sm text-muted">
-        All 9 Programming Domains + Dynamic Tech Stack selector + PDF Resume ATS Upload live here.
-      </p>
-    </main>
+    <SetupView
+      initialResumes={resumes}
+      isAuthenticated={Boolean(user)}
+      defaultDomain={defaultDomain}
+    />
+  );
+}
+
+export default function SetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ domain?: string }>;
+}) {
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <SetupContent searchParamsPromise={searchParams} />
+    </Suspense>
   );
 }

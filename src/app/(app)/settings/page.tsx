@@ -1,16 +1,21 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/session";
+import { SettingsView } from "@/features/settings/settings-view";
+import { DashboardSkeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = {
-  title: "Profile & Settings",
-};
+async function SettingsContent() {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?callbackUrl=/settings");
+  }
+  return <SettingsView initialUser={user} />;
+}
 
 export default function SettingsPage() {
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-6 sm:p-8">
-      <h1 className="text-2xl font-extrabold">Profile &amp; Settings</h1>
-      <p className="text-sm text-muted">
-        Avatar upload, Display Name, Language (EN/FA), Theme (Dark/Light), Password change, and Sign Out live here.
-      </p>
-    </main>
+    <Suspense fallback={<DashboardSkeleton />}>
+      <SettingsContent />
+    </Suspense>
   );
 }

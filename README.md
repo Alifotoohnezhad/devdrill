@@ -1,150 +1,93 @@
-# DevDrill
+# DevDrill — AI Technical Interview & Seniority Assessment SaaS
 
-> **AI Technical Interview & Seniority Assessment Platform**
-> Practice realistic technical interviews across **9 engineering domains** with dynamic tech stacks, PDF resume ATS parsing, streaming AI follow-ups, Junior-to-Staff level evaluation, and targeted weak-topic remediation drills.
+DevDrill is a full-stack, bilingual (**English LTR / Persian RTL**), dual-theme (**Emerald & Slate Dark / Light**) SaaS platform engineered with **Next.js 16**, **React 19**, **TypeScript (Strict Mode)**, **Tailwind CSS v4**, **PostgreSQL + Prisma 7**, **Auth.js v5**, and the **Vercel AI SDK**.
 
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma_ORM-10B981?style=flat-square&logo=postgresql&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)
+It evaluates software engineers across **9 specialized engineering disciplines**, analyzes PDF resumes privately, streams adaptive follow-up questions, calibrates seniority levels (**Junior → Mid-Level → Senior → Staff**) using evidence-based rubrics, and turns weak topics into linked remediation drills.
 
 ---
 
-## Overview
+## Key Features
 
-Most developers can write code yet struggle in live technical rounds because they lack realistic follow-up probing, honest seniority calibration, and actionable feedback.
-
-**DevDrill** solves this by simulating an adaptive technical interview end-to-end:
-- **9 Engineering Domains & Dynamic Tech Stacks:** Selecting a domain (`Frontend`, `Backend`, `Full-Stack`, `Mobile`, `DevOps & Cloud`, `AI/ML & Data`, `Cybersecurity`, `QA & Automation`, or `Game & Systems`) dynamically updates the tech stack chips, interviewer persona, and rubric.
-- **PDF Resume & ATS Analysis:** Parses uploaded PDF resumes server-side, computes an ATS readiness score, extracts real projects/skills, and generates tailored interview questions.
-- **Streaming Interview Room + Live Code & Voice:** Real-time token streaming, LTR syntax-highlighted code snippets, optional Web Speech API voice input, timer, and contextual hints.
-- **Seniority Level Verdict (`Junior` → `Mid-Level` → `Senior` → `Staff`):** Generates a structured evaluation report (validated via Zod) with a `0–100` score, 4-pillar rubric breakdown, side-by-side ideal answers, and concrete next-level coaching.
-- **1-Click Weak-Topic Remediation Drills:** Converts detected weak topics from any completed report into a focused follow-up drill to close skill gaps measurably.
-- **Bilingual (EN LTR / فارسی RTL) & Dual-Theme (Dark Default + Light):** Managed cleanly inside Profile & Settings with full Desktop (`1440px`), Tablet (`768px`), and Mobile (`390px`) responsiveness.
-
----
-
-## System Architecture
-
-```mermaid
-flowchart LR
-  U["User Browser (EN LTR / FA RTL · Dark & Light)"] --> N["Next.js App Router (UI + Route Handlers)"]
-  N --> A["Auth & Session Layer"]
-  N --> P["PDF Resume Parser & ATS Analyzer"]
-  N --> AI["Streaming AI Interview & Zod Evaluator"]
-  N --> DB["PostgreSQL (Prisma ORM)"]
-  DB --> D["Dashboard Analytics & Weak-Topic Drills"]
-```
+- **9 Engineering Domains with Dynamic Tech Stacks**: Frontend, Backend, Full-Stack, Mobile, DevOps & Cloud, AI/ML & Data, Cybersecurity, QA & Automation, and Game Dev & Systems. Selecting a domain updates stacks, interviewer persona, and rubric criteria.
+- **Provider-Agnostic AI Layer**: Switch seamlessly between **Google Gemini** (`@ai-sdk/google`) and **Groq** (`@ai-sdk/groq`) with automatic failover, bounded retries with exponential backoff + jitter, hard timeouts, Zod-validated structured outputs, and atomic `UsageLedger` cost & quota tracking.
+- **Live Interview Engine**: Explicit 9-state server-validated state machine (`CREATED → PREPARING → IN_PROGRESS → EVALUATING → COMPLETED`), live Vercel AI SDK streaming, LTR syntax-highlighted code editor, live timer, optional browser speech-to-text, and transparently disclosed Live Hints.
+- **Secure Resume PDF & ATS Pipeline**: Verifies `%PDF-` magic bytes, extracts text server-side via `unpdf`, wraps untrusted resume content against prompt injection, uploads to private Supabase Storage, and delivers structured ATS feedback with a clear product-estimate disclaimer.
+- **Evidence-Based Seniority Calibration & Reports**: 4-pillar rubric (Technical Accuracy, Problem Solving, Code Quality, Communication), independent Staff/Senior/Mid/Junior guardrails, question-by-question critique, binary PDF export (`/api/evaluation/[sessionId]/pdf`), print-ready RTL/LTR PDF export, and 1-click **Practice Weak Topics** with before/after comparison.
+- **Security-First Engineering**: Auth.js v5 (Credentials + Google/GitHub OAuth), bcryptjs (cost 12), single-use expiring verification/reset tokens, centralized ownership checks (IDOR/BOLA defense), isolated guest demo cookies, CSP & OWASP security headers, structured log redaction, and distributed rate limiting (Upstash Redis with PostgreSQL fallback).
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Framework** | Next.js 16 (App Router) + React 19 | Full-stack SSR, Route Groups, Streaming APIs |
-| **Language** | TypeScript (Strict Mode) | End-to-end type safety |
-| **Styling** | Tailwind CSS v4 | Theme 2 (Emerald & Slate) semantic CSS variables |
-| **Database** | PostgreSQL + Prisma ORM | Relational schema, migrations, analytics queries |
-| **Validation** | Zod *(installed in API phase)* | Input validation & structured AI report schemas |
-| **AI Layer** | Vercel AI SDK *(installed in AI phase)* | Real-time streaming interviews & structured grading |
-| **Voice Input** | Browser Web Speech API | Zero-cost speech-to-text answers |
-
----
-
-## Project Structure
-
-```text
-devdrill/
-├── .github/                  # Issue & PR templates
-├── prisma/
-│   └── schema.prisma         # PostgreSQL relational models & enums
-├── public/
-│   └── images/               # Static visual assets
-├── src/
-│   ├── app/
-│   │   ├── (marketing)/      # Public landing page (/)
-│   │   ├── (auth)/           # Login & registration (/login, /register)
-│   │   ├── (app)/            # Authenticated product shell & core pages
-│   │   │   ├── dashboard/
-│   │   │   ├── setup/
-│   │   │   ├── interview/[sessionId]/
-│   │   │   ├── reports/[sessionId]/
-│   │   │   └── settings/
-│   │   ├── api/              # Route handlers (health, auth, interviews, resumes, profile)
-│   │   ├── globals.css       # Theme 2 semantic tokens (Dark default + Light + RTL)
-│   │   └── layout.tsx        # Root layout (Inter, Vazirmatn, JetBrains Mono)
-│   ├── components/
-│   │   ├── ui/               # Reusable primitives (Button, Card, Input, Badge)
-│   │   ├── layout/           # Desktop Sidebar, Tablet Header, Mobile Bottom Nav
-│   │   └── shared/           # Logo, CodeBlock, EmptyState
-│   ├── config/
-│   │   ├── domains.ts        # All 9 programming domains + dynamic tech stack matrix
-│   │   └── site.ts           # Brand config, routes, and rate-limit constants
-│   ├── features/             # Domain-driven feature modules (auth, dashboard, interview, report, resume, settings)
-│   ├── lib/
-│   │   ├── db.ts             # PostgreSQL + Prisma singleton client
-│   │   ├── i18n/             # English (LTR) & Persian (RTL) dictionaries
-│   │   └── utils.ts          # Shared utilities & seniority formatters
-│   ├── services/             # Server-side business logic & AI orchestration
-│   ├── types/                # Shared TypeScript interfaces
-│   └── validators/           # Zod validation schemas
-├── .env.example              # Documented environment template
-├── CONTRIBUTING.md
-└── LICENSE
-```
+| Layer | Technology |
+| :--- | :--- |
+| Framework | Next.js 16.5 (App Router, `proxy.ts`, `cacheComponents`) + React 19 |
+| Language & Styling | TypeScript (Strict) + Tailwind CSS v4 (Emerald & Slate design tokens) |
+| Database & ORM | PostgreSQL (Supabase) + Prisma 7 (`@prisma/adapter-pg`) |
+| Authentication | Auth.js v5 (`next-auth@beta`, `@auth/prisma-adapter`, `bcryptjs`) |
+| AI Orchestration | Vercel AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`) + Zod |
+| Charts & Icons | Recharts + Lucide React |
+| PDF Processing & Export | `unpdf` + `pdf-lib` + print-optimized RTL/LTR CSS |
+| Storage | Supabase Private Storage Buckets (`@supabase/supabase-js`) |
+| Testing & CI | Vitest + Playwright + GitHub Actions |
 
 ---
 
 ## Getting Started
 
-### 1. Clone & Install
+### 1. Install dependencies
 ```bash
-git clone https://github.com/<your-username>/devdrill.git
-cd devdrill
 npm install
 ```
 
-### 2. Configure Environment Variables
+### 2. Configure environment variables
+Copy `.env.example` to `.env` and fill in your credentials:
 ```bash
 cp .env.example .env
 ```
-Update `DATABASE_URL` in `.env` with your local PostgreSQL, Supabase, or Neon connection string:
-```env
-DATABASE_URL="postgresql://postgres:password@localhost:5432/devdrill"
+Minimum variables for full local execution:
+- `DATABASE_URL` & `DIRECT_URL` (PostgreSQL / Supabase)
+- `AUTH_SECRET` (`openssl rand -base64 32`)
+- `GEMINI_API_KEY` or `GROQ_API_KEY`
+
+### 3. Generate Prisma client & apply migrations
+```bash
+npm run db:generate
+npm run db:migrate:deploy
 ```
 
-### 3. Connect PostgreSQL & Run Prisma Migrations
-When activating the database layer:
-```bash
-npm install prisma @prisma/client @prisma/adapter-pg pg dotenv
-npx prisma migrate dev --name init
-```
-Inspect your tables anytime with:
-```bash
-npx prisma studio
-```
-
-### 4. Run Development Server
+### 4. Run development server
 ```bash
 npm run dev
 ```
-Open `http://localhost:3000` in your browser.
 
 ---
 
-## Roadmap
+## Scripts
 
-- [x] **Phase 0:** Product Design System (Theme 2 Emerald & Slate, Dark/Light, EN/FA, Desktop/Tablet/Mobile) & Clean Next.js + Prisma Architecture
-- [ ] **Phase 1:** PostgreSQL + Prisma Connection, Auth.js (Email + OAuth + Guest Demo), Profile & Settings (Avatar, Password, Language, Theme)
-- [ ] **Phase 2:** 9-Domain Setup Wizard, Dynamic Tech Stack Selector & Server-Side PDF Resume ATS Parser
-- [ ] **Phase 3:** Live Streaming AI Interview Room (Code Snippets, Web Speech Voice Input, Rate Limiting)
-- [ ] **Phase 4:** Structured Zod Evaluation Report, Junior/Mid/Senior Level Verdict, PDF Export & 1-Click Weak-Topic Remediation Drills
-- [ ] **Phase 5:** Dashboard Analytics Charts, E2E Polish & Production Deployment
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Next.js 16 development server |
+| `npm run build` | Production build |
+| `npm run start` | Start production server |
+| `npm run typecheck` | Run strict `tsc --noEmit` |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run Vitest unit & security test suites |
+| `npm run test:e2e` | Run Playwright end-to-end tests |
+| `npm run db:generate` | Regenerate Prisma 7 client |
+| `npm run db:migrate:deploy` | Apply versioned SQL migrations safely |
 
 ---
 
-## License
+## Documentation
 
-Licensed under the [MIT License](LICENSE).
+- [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
+- [Database Design & ER Diagram](docs/architecture/DATABASE_DESIGN.md)
+- [AI Engineering Architecture](docs/architecture/AI_ARCHITECTURE.md)
+- [Architecture Decisions (ADRs)](docs/architecture/DECISIONS.md)
+- [API Reference](docs/api/API_REFERENCE.md)
+- [Security Guidelines](docs/security/SECURITY_GUIDELINES.md)
+- [Threat Model](docs/security/THREAT_MODEL.md)
+- [Test Plan](docs/testing/TEST_PLAN.md)
+- [Deployment & Rollback Guide](docs/deployment/DEPLOYMENT_GUIDE.md)
+- [Project Progress Tracker](docs/PROJECT_PROGRESS.md)
