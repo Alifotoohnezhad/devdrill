@@ -192,8 +192,8 @@ export const aiFollowUpSchema = z.object({
 });
 
 export const aiHintSchema = z.object({
-  hint: z.string().min(10).max(600),
-  keyConceptsToMention: z.array(z.string().min(2).max(80)).min(1).max(4),
+  hint: z.string().min(4).max(1200),
+  keyConceptsToMention: z.array(z.string().min(1).max(160)).max(6),
 });
 
 export const aiResumeAnalysisSchema = z.object({

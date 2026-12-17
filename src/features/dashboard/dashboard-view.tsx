@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
 import { RecentInterviewsTable } from "@/features/dashboard/recent-interviews-table";
 import { formatLocalizedNumber } from "@/lib/i18n";
 import {
@@ -244,12 +245,11 @@ export function DashboardView({
             <span>{dict.dashboard.kpis.weakestTopic}</span>
             <Target className="h-4 w-4 text-warn-text" />
           </div>
-          <p
-            title={data.kpis.weakestTopic ?? undefined}
-            className="truncate text-lg font-extrabold text-foreground"
-          >
-            {data.kpis.weakestTopic ?? dict.dashboard.kpis.allClear}
-          </p>
+          <Tooltip content={data.kpis.weakestTopic}>
+            <p className="truncate text-lg font-extrabold text-foreground">
+              {data.kpis.weakestTopic ?? dict.dashboard.kpis.allClear}
+            </p>
+          </Tooltip>
           <Badge variant={data.kpis.weakestTopic ? "warn" : "emerald"}>
             {data.kpis.weakestTopic
               ? dict.dashboard.kpis.focusNeeded

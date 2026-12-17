@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db";
 import {
   ReportsListView,
+  type InProgressSessionItem,
   type ReportListItem,
 } from "@/features/report/reports-list-view";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
@@ -15,22 +16,46 @@ async function ReportsListContent() {
   }
 
   const prisma = getPrisma();
-  const rows = await prisma.evaluationReport.findMany({
-    where: { session: { userId: user.id } },
-    orderBy: { createdAt: "desc" },
-    take: 30,
-    select: {
-      sessionId: true,
-      overallScore: true,
-      assessedLevel: true,
-      assistedWithHints: true,
-      weakTopics: true,
-      createdAt: true,
-      session: {
-        select: { domain: true, techStack: true, mode: true },
+  const now = new Date();
+
+  const [rows, activeSessions] = await Promise.all([
+    prisma.evaluationReport.findMany({
+      where: { session: { userId: user.id } },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      select: {
+        sessionId: true,
+        overallScore: true,
+        assessedLevel: true,
+        assistedWithHints: true,
+        weakTopics: true,
+        createdAt: true,
+        session: {
+          select: { domain: true, techStack: true, mode: true },
+        },
       },
-    },
-  });
+    }),
+    prisma.interviewSession.findMany({
+      where: {
+        userId: user.id,
+        status: "IN_PROGRESS",
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        domain: true,
+        techStack: true,
+        targetLevel: true,
+        mode: true,
+        questionCount: true,
+        currentQuestionIndex: true,
+        durationSeconds: true,
+        updatedAt: true,
+      },
+    }),
+  ]);
 
   const items: ReportListItem[] = rows.map((row) => ({
     sessionId: row.sessionId,
@@ -44,7 +69,19 @@ async function ReportsListContent() {
     createdAt: row.createdAt.toISOString(),
   }));
 
-  return <ReportsListView reports={items} />;
+  const inProgress: InProgressSessionItem[] = activeSessions.map((s) => ({
+    sessionId: s.id,
+    domain: s.domain,
+    techStack: s.techStack,
+    targetLevel: s.targetLevel,
+    mode: s.mode,
+    questionCount: s.questionCount,
+    currentQuestionIndex: s.currentQuestionIndex,
+    durationSeconds: s.durationSeconds,
+    updatedAt: s.updatedAt.toISOString(),
+  }));
+
+  return <ReportsListView reports={items} inProgressSessions={inProgress} />;
 }
 
 export default function ReportsIndexPage() {

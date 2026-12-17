@@ -23,6 +23,7 @@ import { getDomainById } from "@/config/domains";
 import { Badge, SeniorityBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
+import { Tooltip } from "@/components/ui/tooltip";
 import { saveDashboardTableState } from "@/lib/utils/dashboard-table-memory";
 import {
   Card,
@@ -190,12 +191,11 @@ export function RecentInterviewsTable({
             {formatLocalizedNumber(score, locale)}%
           </span>
           {item.assistedWithHints ? (
-            <span
-              title={dict.interview.assistedBadge}
-              className="inline-flex items-center text-warn-text"
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-            </span>
+            <Tooltip content={dict.interview.assistedBadge}>
+              <span className="inline-flex items-center text-warn-text">
+                <AlertTriangle className="h-3.5 w-3.5" />
+              </span>
+            </Tooltip>
           ) : null}
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
@@ -242,15 +242,16 @@ export function RecentInterviewsTable({
               <OpenIcon className="h-3.5 w-3.5" />
             </Button>
           </Link>
-          <a
-            href={`/api/evaluation/${item.id}/pdf?locale=${locale}`}
-            title={dict.dashboard.history.downloadPdf}
-            aria-label={dict.dashboard.history.downloadPdf}
-          >
-            <Button variant="ghost" size="sm" className="px-2.5">
-              <Download className="h-3.5 w-3.5 text-muted hover:text-foreground" />
-            </Button>
-          </a>
+          <Tooltip content={dict.dashboard.history.downloadPdf}>
+            <a
+              href={`/api/evaluation/${item.id}/pdf?locale=${locale}`}
+              aria-label={dict.dashboard.history.downloadPdf}
+            >
+              <Button variant="ghost" size="sm" className="px-2.5">
+                <Download className="h-3.5 w-3.5 text-muted hover:text-foreground" />
+              </Button>
+            </a>
+          </Tooltip>
         </div>
       );
     }

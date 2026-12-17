@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/session";
-import { listUserResumes } from "@/services/resume/resume.service";
 import { isDomainId } from "@/config/domains";
-import { SetupView, type ResumeSummaryItem } from "@/features/setup/setup-view";
+import { SetupView } from "@/features/setup/setup-view";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
 import type { DomainId } from "@/types";
 
@@ -15,15 +14,6 @@ async function SetupContent({
     getCurrentUser(),
     searchParamsPromise,
   ]);
-  let resumes: ResumeSummaryItem[] = [];
-
-  if (user) {
-    const raw = await listUserResumes(user.id);
-    resumes = raw.map((r) => ({
-      ...r,
-      createdAt: r.createdAt.toISOString(),
-    }));
-  }
 
   const queryDomain = resolvedSearchParams.domain;
   const defaultDomain: DomainId =
@@ -33,7 +23,7 @@ async function SetupContent({
 
   return (
     <SetupView
-      initialResumes={resumes}
+      initialResumes={[]}
       isAuthenticated={Boolean(user)}
       defaultDomain={defaultDomain}
     />

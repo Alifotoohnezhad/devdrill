@@ -14,7 +14,7 @@ import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
 import { registerSchema, resolveValidationErrorCode } from "@/validators";
 import type { DomainId } from "@/types";
 
-export function RegisterForm() {
+export function RegisterForm({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const { locale, dict, toast } = useApp();
 
@@ -95,12 +95,7 @@ export function RegisterForm() {
     ? getLocalizedErrorMessage(errorCode, dict)
     : null;
 
-  return (
-    <AuthShell
-      title={dict.auth.registerTitle}
-      subtitle={dict.auth.registerSub}
-    >
-      {devVerifyUrl ? (
+  const formContent = devVerifyUrl ? (
         <div className="space-y-4 rounded-xl border border-brand/40 bg-brand-soft/40 p-5">
           <div className="flex items-center gap-2 text-brand">
             <CheckCircle2 className="h-5 w-5" />
@@ -201,7 +196,18 @@ export function RegisterForm() {
             </Link>
           </p>
         </form>
-      )}
+  );
+
+  if (embedded) {
+    return formContent;
+  }
+
+  return (
+    <AuthShell
+      title={dict.auth.registerTitle}
+      subtitle={dict.auth.registerSub}
+    >
+      {formContent}
     </AuthShell>
   );
 }

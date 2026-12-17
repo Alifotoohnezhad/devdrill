@@ -8,15 +8,7 @@ import { ThemeLangSwitcher } from "@/components/shared/theme-lang-switcher";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 
-export function AuthShell({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
+export function AuthFrame({ children }: { children: ReactNode }) {
   const { dict } = useApp();
 
   return (
@@ -27,20 +19,8 @@ export function AuthShell({
       </header>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-10 px-4 py-6 sm:px-8 lg:grid-cols-12">
-        {/* Form Card */}
-        <div className="lg:col-span-6">
-          <Card className="p-6 sm:p-8">
-            <div className="space-y-1.5">
-              <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-                {title}
-              </h1>
-              <p className="text-xs leading-relaxed text-muted sm:text-sm">
-                {subtitle}
-              </p>
-            </div>
-            <div className="mt-6">{children}</div>
-          </Card>
-        </div>
+        {/* Form Slot */}
+        <div className="lg:col-span-6">{children}</div>
 
         {/* Clean, Professional Value Panel (No fake personal scores or internal details) */}
         <div className="hidden lg:block lg:col-span-6 space-y-6">
@@ -71,5 +51,31 @@ export function AuthShell({
         </div>
       </main>
     </div>
+  );
+}
+
+export function AuthShell({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <AuthFrame>
+      <Card className="p-6 sm:p-8">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+            {title}
+          </h1>
+          <p className="text-xs leading-relaxed text-muted sm:text-sm">
+            {subtitle}
+          </p>
+        </div>
+        <div className="mt-6">{children}</div>
+      </Card>
+    </AuthFrame>
   );
 }

@@ -50,12 +50,16 @@ export function SelectedSkillsSummary({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle>{dict.setup.step1}</CardTitle>
-            <Badge variant="emerald">
-              {formatLocalizedNumber(totalSkills, locale)}{" "}
-              {dict.setup.skillsUnit} ·{" "}
-              {formatLocalizedNumber(totalDomains, locale)}{" "}
-              {dict.setup.domainsUnit}
-            </Badge>
+            {totalSkills > 0 ? (
+              <Badge variant="emerald">
+                {formatLocalizedNumber(totalSkills, locale)}{" "}
+                {dict.setup.skillsUnit} ·{" "}
+                {formatLocalizedNumber(totalDomains, locale)}{" "}
+                {dict.setup.domainsUnit}
+              </Badge>
+            ) : (
+              <Badge variant="warn">{dict.common.required}</Badge>
+            )}
           </div>
           <CardDescription>{dict.setup.skillStudio.subtitle}</CardDescription>
         </div>
@@ -66,7 +70,9 @@ export function SelectedSkillsSummary({
           data-testid="open-skill-studio-btn"
         >
           <Plus className="h-4 w-4" />
-          <span>{dict.setup.editSkills}</span>
+          <span>
+            {totalSkills > 0 ? dict.setup.editSkills : dict.setup.selectSkills}
+          </span>
         </Button>
       </CardHeader>
 

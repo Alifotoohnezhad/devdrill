@@ -491,9 +491,9 @@ export async function submitAnswerAndPrepareStream(params: {
         where: { id: session.id },
         data: {
           ...(typeof params.durationSeconds === "number"
-            ? { durationSeconds: params.durationSeconds }
+            ? { durationSeconds: Math.max(session.durationSeconds, params.durationSeconds) }
             : {}),
-          currentQuestionIndex: nextQuestion ? nextIndex : currentIndex,
+          currentQuestionIndex: nextQuestion ? nextIndex : questions.length,
           expiresAt: new Date(Date.now() + SESSION_TTL_MS),
         },
       });
@@ -574,7 +574,7 @@ export async function submitAnswerAndPrepareStream(params: {
 
       return {
         stream,
-        nextQuestionIndex: nextQuestion ? nextIndex : currentIndex,
+        nextQuestionIndex: nextQuestion ? nextIndex : questions.length,
         isCompleteReady: !nextQuestion,
       };
     } catch (error) {
@@ -603,12 +603,16 @@ export async function requestSessionHint(params: {
   }
 
   const prisma = getPrisma();
-  const question = await prisma.interviewQuestion.findFirst({
-    where: {
-      sessionId: session.id,
-      orderIndex: session.currentQuestionIndex,
-    },
+  const questions = await prisma.interviewQuestion.findMany({
+    where: { sessionId: session.id },
+    orderBy: { orderIndex: "asc" },
   });
+
+  const safeIdx = Math.min(
+    session.currentQuestionIndex,
+    Math.max(0, questions.length - 1),
+  );
+  const question = questions[safeIdx];
 
   if (!question) {
     throw new AppError(ERROR_CODES.NOT_FOUND, "Active question not found.", 404);
@@ -618,15 +622,29 @@ export async function requestSessionHint(params: {
     ? session.domain
     : "fullstack";
 
-  const hintData = await runLiveHintGeneration({
-    actor: params.actor,
-    requestId: params.requestId,
-    domain: domainId,
-    locale: session.language,
-    questionText: question.questionText,
-    topic: question.topic,
-    expectedConcepts: question.expectedConcepts,
-  });
+  let hintData: { hint: string; keyConceptsToMention: string[] };
+  try {
+    hintData = await runLiveHintGeneration({
+      actor: params.actor,
+      requestId: params.requestId,
+      domain: domainId,
+      locale: session.language,
+      questionText: question.questionText,
+      topic: question.topic,
+      expectedConcepts: question.expectedConcepts,
+    });
+  } catch {
+    // Resilient fallback using the question's persisted expected concepts so hints never fail mid-session
+    const concepts = question.expectedConcepts.slice(0, 4);
+    hintData = {
+      hint:
+        session.language === "fa"
+          ? `در پاسخ به بخش «${question.topic}»، سعی کنید ساختار تصمیم‌گیری خود، لبه‌های مرزی (Edge Cases) و مفاهیم کلیدی زیر را با مثال عملی توضیح دهید.`
+          : `For "${question.topic}", structure your answer around practical trade-offs, edge cases, and the core concepts listed below.`,
+      keyConceptsToMention:
+        concepts.length > 0 ? concepts : [question.topic],
+    };
+  }
 
   await prisma.interviewSession.update({
     where: { id: session.id },
@@ -641,6 +659,35 @@ export async function requestSessionHint(params: {
     assistedWithHints: true,
     hintsUsedCount: session.hintsUsedCount + 1,
   };
+}
+
+/**
+ * Persists elapsed active interview duration safely on heartbeat, page hide, or reconnect.
+ */
+export async function syncInterviewProgress(params: {
+  sessionId: string;
+  actor: RequestActor;
+  durationSeconds: number;
+}) {
+  const session = await assertSessionAccess(params.sessionId, params.actor);
+  if (session.status !== "IN_PROGRESS") {
+    return { id: session.id, durationSeconds: session.durationSeconds, status: session.status };
+  }
+
+  const clamped = Math.max(
+    session.durationSeconds,
+    Math.min(14_400, Math.round(params.durationSeconds)),
+  );
+  const prisma = getPrisma();
+  await prisma.interviewSession.updateMany({
+    where: { id: session.id, status: "IN_PROGRESS" },
+    data: {
+      durationSeconds: clamped,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    },
+  });
+
+  return { id: session.id, durationSeconds: clamped, status: session.status };
 }
 
 export async function cancelInterviewSession(

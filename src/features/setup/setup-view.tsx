@@ -64,40 +64,12 @@ export interface ResumeSummaryItem {
   createdAt: string;
 }
 
-function buildDefaultSelectionForDomain(domainId: DomainId): SkillSelectionMap {
-  const catalog = getTaxonomyCatalog();
-  const domain = catalog.domains.find((d) => d.id === domainId);
-  if (!domain) return {};
-
-  const map: SkillSelectionMap = {};
-  const defaultLower = new Set(domain.defaultStacks.map((s) => s.toLowerCase()));
-
-  for (const group of domain.groups) {
-    for (const item of group.items) {
-      if (defaultLower.has(item.name.toLowerCase())) {
-        map[item.slug] = domainId;
-      }
-    }
-  }
-
-  // Ensure at least 3 skills are selected from the domain if defaults didn't match exact names
-  if (Object.keys(map).length === 0) {
-    for (const group of domain.groups) {
-      for (const item of group.items) {
-        if (Object.keys(map).length >= 4) break;
-        map[item.slug] = domainId;
-      }
-    }
-  }
-  return map;
-}
-
 export function SetupView({
-  initialResumes,
+  initialResumes = [],
   isAuthenticated,
   defaultDomain = "fullstack",
 }: {
-  initialResumes: ResumeSummaryItem[];
+  initialResumes?: ResumeSummaryItem[];
   isAuthenticated: boolean;
   defaultDomain?: DomainId;
 }) {
@@ -112,25 +84,22 @@ export function SetupView({
   const initialDomainId: DomainId =
     urlDomain && isDomainId(urlDomain) ? urlDomain : defaultDomain;
 
-  const firstReadyResume =
-    initialResumes.find((r) => r.processingStatus === "COMPLETED") ?? null;
-
   const [mode, setMode] = useState<InterviewMode>("STANDARD");
-  const [selectedSkills, setSelectedSkills] = useState<SkillSelectionMap>(() =>
-    buildDefaultSelectionForDomain(initialDomainId),
-  );
+  const [selectedSkills, setSelectedSkills] = useState<SkillSelectionMap>({});
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioFocusDomain, setStudioFocusDomain] = useState<DomainId | null>(
     initialDomainId,
   );
-  const [targetLevel, setTargetLevel] = useState<SeniorityLevel>("MID_LEVEL");
-  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [targetLevel, setTargetLevel] = useState<SeniorityLevel | null>(null);
+  const [questionCount, setQuestionCount] = useState<number | null>(null);
   const [resumes, setResumes] = useState<ResumeSummaryItem[]>(initialResumes);
-  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(
-    firstReadyResume?.id ?? null,
-  );
+  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
   const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadStage, setUploadStage] = useState<"uploading" | "analyzing">(
+    "uploading",
+  );
   const [launching, setLaunching] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -157,13 +126,13 @@ export function SetupView({
     const orderedDomains = Object.entries(byDomain).sort(
       (a, b) => b[1].length - a[1].length,
     );
-    const primary: DomainId =
-      (orderedDomains[0]?.[0] as DomainId | undefined) ?? initialDomainId;
+    const primary: DomainId | null =
+      (orderedDomains[0]?.[0] as DomainId | undefined) ?? null;
     const secondary = orderedDomains
       .slice(1)
       .map(([domId]) => domId as DomainId);
 
-    const weights = computeMultiDomainWeights(byDomain, questionCount);
+    const weights = computeMultiDomainWeights(byDomain, questionCount ?? 5);
 
     return {
       primaryDomainId: primary,
@@ -172,9 +141,9 @@ export function SetupView({
       flatTechStack: names,
       domainWeights: weights,
     };
-  }, [selectedSkills, catalog.skillsBySlug, initialDomainId, questionCount]);
+  }, [selectedSkills, catalog.skillsBySlug, questionCount]);
 
-  const activeDomain = getDomainById(primaryDomainId);
+  const activeDomain = primaryDomainId ? getDomainById(primaryDomainId) : null;
   const activeResume = resumes.find((r) => r.id === selectedResumeId) ?? null;
   const hasReadyResume = Boolean(
     activeResume && activeResume.processingStatus === "COMPLETED",
@@ -226,24 +195,78 @@ export function SetupView({
     }
 
     setUploading(true);
+    setUploadProgress(5);
+    setUploadStage("uploading");
     setFormErrorCode(null);
+
+    let analysisTimer: number | null = null;
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("domain", primaryDomainId);
+      formData.append("domain", primaryDomainId ?? initialDomainId);
       formData.append("locale", locale);
 
-      const res = await fetch("/api/resume", {
-        method: "POST",
-        body: formData,
+      const result = await new Promise<{
+        ok: boolean;
+        json: {
+          success?: boolean;
+          errorCode?: string;
+          data?: ResumeSummaryItem;
+        } | null;
+      }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/resume");
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && evt.total > 0) {
+            const pct = Math.min(45, Math.max(8, Math.round((evt.loaded / evt.total) * 45)));
+            setUploadProgress(pct);
+            if (evt.loaded >= evt.total) {
+              setUploadStage("analyzing");
+              if (analysisTimer === null) {
+                analysisTimer = window.setInterval(() => {
+                  setUploadProgress((prev) =>
+                    prev < 92 ? Math.min(92, prev + Math.max(1, Math.round((94 - prev) * 0.14))) : prev,
+                  );
+                }, 320);
+              }
+            }
+          }
+        };
+        xhr.upload.onload = () => {
+          setUploadStage("analyzing");
+          setUploadProgress((prev) => Math.max(prev, 48));
+          if (analysisTimer === null) {
+            analysisTimer = window.setInterval(() => {
+              setUploadProgress((prev) =>
+                prev < 92 ? Math.min(92, prev + Math.max(1, Math.round((94 - prev) * 0.14))) : prev,
+              );
+            }, 320);
+          }
+        };
+        xhr.onload = () => {
+          let parsed: {
+            success?: boolean;
+            errorCode?: string;
+            data?: ResumeSummaryItem;
+          } | null = null;
+          try {
+            parsed = JSON.parse(xhr.responseText);
+          } catch {
+            parsed = null;
+          }
+          resolve({ ok: xhr.status >= 200 && xhr.status < 300, json: parsed });
+        };
+        xhr.onerror = () => reject(new Error("NETWORK_ERROR"));
+        xhr.send(formData);
       });
-      const json = (await res.json().catch(() => null)) as {
-        success?: boolean;
-        errorCode?: string;
-        data?: ResumeSummaryItem;
-      } | null;
 
-      if (!res.ok || !json?.success || !json.data) {
+      if (analysisTimer !== null) {
+        window.clearInterval(analysisTimer);
+        analysisTimer = null;
+      }
+
+      const { ok, json } = result;
+      if (!ok || !json?.success || !json.data) {
         const code = json?.errorCode ?? "FILE_VALIDATION_ERROR";
         setFormErrorCode(code);
         toast({
@@ -253,6 +276,7 @@ export function SetupView({
         return;
       }
 
+      setUploadProgress(100);
       const uploaded = json.data;
       setResumes((prev) => [uploaded, ...prev]);
       setSelectedResumeId(uploaded.id);
@@ -263,7 +287,9 @@ export function SetupView({
     } catch {
       toast({ title: dict.errors.networkError, variant: "error" });
     } finally {
+      if (analysisTimer !== null) window.clearInterval(analysisTimer);
       setUploading(false);
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
@@ -295,9 +321,24 @@ export function SetupView({
   async function handleLaunchInterview() {
     setFormErrorCode(null);
 
-    if (flatTechStack.length === 0) {
+    if (flatTechStack.length === 0 || !primaryDomainId) {
       setFormErrorCode("VALIDATION_ERROR");
       toast({ title: dict.setup.skillStudio.emptyValidation, variant: "warning" });
+      return;
+    }
+
+    if (targetLevel === null) {
+      setFormErrorCode("VALIDATION_ERROR");
+      toast({ title: dict.setup.selectLevelRequired, variant: "warning" });
+      return;
+    }
+
+    if (questionCount === null) {
+      setFormErrorCode("VALIDATION_ERROR");
+      toast({
+        title: dict.setup.selectQuestionCountRequired,
+        variant: "warning",
+      });
       return;
     }
 
@@ -393,7 +434,11 @@ export function SetupView({
 
   const isResumeBasedBlocked =
     mode === "RESUME_BASED" && (!isAuthenticated || !hasReadyResume);
-  const isLaunchDisabled = isResumeBasedBlocked || flatTechStack.length === 0;
+  const hasMissingRequiredConfig =
+    flatTechStack.length === 0 ||
+    targetLevel === null ||
+    questionCount === null;
+  const isLaunchDisabled = isResumeBasedBlocked || hasMissingRequiredConfig;
 
   return (
     <div className="space-y-6">
@@ -480,7 +525,7 @@ export function SetupView({
           <SelectedSkillsSummary
             selectedSkills={selectedSkills}
             onOpenStudio={(focusDom) => {
-              setStudioFocusDomain(focusDom ?? primaryDomainId);
+              setStudioFocusDomain(focusDom ?? primaryDomainId ?? initialDomainId);
               setStudioOpen(true);
             }}
             onRemoveDomain={handleRemoveDomain}
@@ -489,7 +534,10 @@ export function SetupView({
           {/* 3. Clean 8-Level Experience Selector */}
           <ExperienceLevelSelector
             value={targetLevel}
-            onChange={setTargetLevel}
+            onChange={(nextLevel) => {
+              setTargetLevel(nextLevel);
+              setFormErrorCode(null);
+            }}
           />
 
           {/* 4. Clean Question Count Selector (duration badge in header only) */}
@@ -539,13 +587,49 @@ export function SetupView({
                 type="button"
                 disabled={uploading || !isAuthenticated}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand/50 bg-surface-alt/60 p-5 text-center transition-colors hover:bg-brand-soft/30 disabled:opacity-50"
+                className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand/50 bg-surface-alt/60 p-5 text-center transition-colors hover:bg-brand-soft/30 disabled:opacity-60"
               >
-                <UploadCloud className="h-6 w-6 text-brand" />
+                <UploadCloud
+                  className={cn(
+                    "h-6 w-6 text-brand",
+                    uploading && "animate-bounce",
+                  )}
+                />
                 <span className="text-xs font-semibold text-foreground">
-                  {uploading ? dict.setup.resumeUploading : dict.setup.resumeDrop}
+                  {uploading
+                    ? uploadStage === "uploading"
+                      ? dict.setup.resumeUploading
+                      : dict.setup.resumeAnalyzing
+                    : dict.setup.resumeDrop}
                 </span>
               </button>
+
+              {uploading ? (
+                <div
+                  role="progressbar"
+                  aria-valuenow={uploadProgress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="space-y-1.5 rounded-xl border border-brand/30 bg-canvas p-3"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-foreground">
+                      {uploadStage === "uploading"
+                        ? dict.setup.resumeUploading
+                        : dict.setup.resumeAnalyzing}
+                    </span>
+                    <span className="font-mono font-extrabold text-brand tabular-nums">
+                      {formatLocalizedNumber(uploadProgress, locale)}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-alt">
+                    <div
+                      className="h-full rounded-full bg-brand transition-all duration-300 ease-out"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
 
               <p className="text-[11px] leading-relaxed text-muted">
                 {dict.setup.resumeBilingualNote}
@@ -668,26 +752,47 @@ export function SetupView({
                   <span className="text-muted">
                     {dict.dashboard.history.domain}
                   </span>
-                  <span className="font-bold text-foreground">
-                    {secondaryDomains.length > 0
-                      ? `${activeDomain.shortName[locale]} (+${formatLocalizedNumber(secondaryDomains.length, locale)})`
-                      : activeDomain.shortName[locale]}
+                  <span
+                    className={cn(
+                      "font-bold",
+                      activeDomain ? "text-foreground" : "text-muted",
+                    )}
+                  >
+                    {activeDomain
+                      ? secondaryDomains.length > 0
+                        ? `${activeDomain.shortName[locale]} (+${formatLocalizedNumber(secondaryDomains.length, locale)})`
+                        : activeDomain.shortName[locale]
+                      : dict.setup.notSelected}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted">
                     {dict.dashboard.history.level}
                   </span>
-                  <span className="font-bold text-foreground">
-                    {SENIORITY_META[targetLevel].shortLabel[locale]}
+                  <span
+                    className={cn(
+                      "font-bold",
+                      targetLevel ? "text-foreground" : "text-muted",
+                    )}
+                  >
+                    {targetLevel
+                      ? SENIORITY_META[targetLevel].shortLabel[locale]
+                      : dict.setup.notSelected}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted">
                     {dict.setup.questionCountLabel}
                   </span>
-                  <span className="font-bold text-foreground">
-                    {formatLocalizedNumber(questionCount, locale)}
+                  <span
+                    className={cn(
+                      "font-bold",
+                      questionCount !== null ? "text-foreground" : "text-muted",
+                    )}
+                  >
+                    {questionCount !== null
+                      ? formatLocalizedNumber(questionCount, locale)
+                      : dict.setup.notSelected}
                   </span>
                 </div>
               </div>
@@ -708,12 +813,13 @@ export function SetupView({
                               {d.shortName[locale]}
                             </span>
                             <span className="shrink-0 font-bold text-brand">
-                              {formatLocalizedNumber(w.weightPercent, locale)}% (
-                              {formatLocalizedNumber(
-                                w.allocatedQuestions,
-                                locale,
-                              )}{" "}
-                              {dict.setup.questionsShortUnit})
+                              {formatLocalizedNumber(w.weightPercent, locale)}%
+                              {questionCount !== null
+                                ? ` (${formatLocalizedNumber(
+                                    w.allocatedQuestions,
+                                    locale,
+                                  )} ${dict.setup.questionsShortUnit})`
+                                : ""}
                             </span>
                           </div>
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
@@ -727,7 +833,7 @@ export function SetupView({
                     })}
                   </div>
                 </div>
-              ) : (
+              ) : activeDomain ? (
                 <div className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas p-3">
                   <p className="text-[11px] font-bold text-foreground">
                     {dict.setup.evaluationFocus}
@@ -741,7 +847,14 @@ export function SetupView({
                     ))}
                   </ul>
                 </div>
-              )}
+              ) : null}
+
+              {hasMissingRequiredConfig ? (
+                <div className="flex items-start gap-2 rounded-xl border border-border-subtle bg-canvas p-3 text-xs text-muted">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                  <span>{dict.setup.requiredFieldsHint}</span>
+                </div>
+              ) : null}
 
               {isResumeBasedBlocked ? (
                 <div className="flex items-start gap-2 rounded-xl border border-warn-text/40 bg-warn-bg/40 p-3 text-xs text-warn-text">

@@ -187,11 +187,11 @@ export function AppProviders({
     <AppContext.Provider value={value}>
       <RouteScrollAndStateManager />
       {children}
-      {/* Accessible Toast Region */}
+      {/* Accessible Premium Toast Region */}
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="no-print pointer-events-none fixed bottom-4 end-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+        className="no-print pointer-events-none fixed bottom-5 end-5 z-50 flex w-[calc(100vw-2.5rem)] max-w-sm flex-col gap-2.5"
       >
         {toasts.map((item) => {
           const Icon =
@@ -202,43 +202,77 @@ export function AppProviders({
                 : item.variant === "warning"
                   ? AlertTriangle
                   : Info;
+
+          const accentStyles =
+            item.variant === "success"
+              ? {
+                  border: "border-brand/40",
+                  bar: "bg-brand",
+                  iconBg: "bg-brand-soft text-brand ring-1 ring-brand/30",
+                }
+              : item.variant === "error"
+                ? {
+                    border: "border-danger-text/45",
+                    bar: "bg-danger-text",
+                    iconBg: "bg-danger-bg text-danger-text ring-1 ring-danger-text/30",
+                  }
+                : item.variant === "warning"
+                  ? {
+                      border: "border-warn-text/45",
+                      bar: "bg-warn-text",
+                      iconBg: "bg-warn-bg text-warn-text ring-1 ring-warn-text/30",
+                    }
+                  : {
+                      border: "border-info-text/45",
+                      bar: "bg-info-text",
+                      iconBg: "bg-info-bg text-info-text ring-1 ring-info-text/30",
+                    };
+
           return (
             <div
               key={item.id}
-              role="status"
+              role={item.variant === "error" ? "alert" : "status"}
               className={cn(
-                "pointer-events-auto flex items-start gap-3 rounded-xl border bg-surface p-3.5 shadow-lg transition-all",
-                item.variant === "success" && "border-brand/40",
-                item.variant === "error" && "border-danger-text/40",
-                item.variant === "warning" && "border-warn-text/40",
-                item.variant === "info" && "border-info-text/40",
+                "pointer-events-auto relative overflow-hidden rounded-2xl border bg-surface/95 backdrop-blur-md shadow-2xl ring-1 ring-black/10 transition-all duration-200",
+                accentStyles.border,
               )}
             >
-              <Icon
+              {/* Side Accent Stripe */}
+              <span
+                aria-hidden="true"
                 className={cn(
-                  "mt-0.5 h-4 w-4 shrink-0",
-                  item.variant === "success" && "text-brand",
-                  item.variant === "error" && "text-danger-text",
-                  item.variant === "warning" && "text-warn-text",
-                  item.variant === "info" && "text-info-text",
+                  "absolute inset-y-0 start-0 w-1",
+                  accentStyles.bar,
                 )}
               />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">
-                  {item.title}
-                </p>
-                {item.description ? (
-                  <p className="mt-0.5 text-xs text-muted">{item.description}</p>
-                ) : null}
+              <div className="flex items-start gap-3 py-3.5 ps-4 pe-3">
+                <span
+                  className={cn(
+                    "mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl",
+                    accentStyles.iconBg,
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-xs font-bold leading-snug text-foreground sm:text-sm">
+                    {item.title}
+                  </p>
+                  {item.description ? (
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      {item.description}
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismissToast(item.id)}
+                  className="shrink-0 cursor-pointer rounded-lg p-1 text-muted transition-colors hover:bg-surface-alt hover:text-foreground"
+                  aria-label="Close notification"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => dismissToast(item.id)}
-                className="rounded-lg p-1 text-muted hover:bg-surface-alt hover:text-foreground"
-                aria-label="Close notification"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
             </div>
           );
         })}

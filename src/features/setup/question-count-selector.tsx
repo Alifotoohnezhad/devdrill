@@ -19,14 +19,15 @@ import { formatLocalizedNumber } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface QuestionCountSelectorProps {
-  value: number;
+  value: number | null;
   isGuestDemo: boolean;
   onChange: (count: number) => void;
 }
 
 /**
  * Minimal, clean Question Count selector:
- * - Only shows the estimated time dynamically in the header badge
+ * - Starts unselected (null) so the user explicitly chooses the count
+ * - Only shows the estimated time dynamically in the header badge once selected
  * - Clean number boxes without redundant labels or per-box duration clutter
  */
 export function QuestionCountSelector({
@@ -35,7 +36,7 @@ export function QuestionCountSelector({
   onChange,
 }: QuestionCountSelectorProps) {
   const { locale, dict } = useApp();
-  const estMinutes = estimateInterviewMinutes(value);
+  const estMinutes = value !== null ? estimateInterviewMinutes(value) : null;
 
   return (
     <Card>
@@ -48,24 +49,31 @@ export function QuestionCountSelector({
               : dict.setup.questionCountHint}
           </CardDescription>
         </div>
-        <Badge
-          variant="emerald"
-          className="gap-1.5 py-1 px-3"
-          data-testid="question-count-badge"
-        >
-          <Clock className="h-3.5 w-3.5" />
-          <span>
-            {dict.setup.estimatedDuration} ~
-            {formatLocalizedNumber(estMinutes, locale)}{" "}
-            {dict.setup.minutesUnit}
-          </span>
-        </Badge>
+        {estMinutes !== null ? (
+          <Badge
+            variant="emerald"
+            className="gap-1.5 py-1 px-3"
+            data-testid="question-count-badge"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>
+              {dict.setup.estimatedDuration} ~
+              {formatLocalizedNumber(estMinutes, locale)}{" "}
+              {dict.setup.minutesUnit}
+            </span>
+          </Badge>
+        ) : (
+          <Badge variant="warn" data-testid="question-count-required-badge">
+            {dict.common.required}
+          </Badge>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-3">
         <div
           role="radiogroup"
           aria-label={dict.setup.questionCountLabel}
+          aria-required="true"
           className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
         >
           {ALLOWED_QUESTION_COUNTS.map((count) => {

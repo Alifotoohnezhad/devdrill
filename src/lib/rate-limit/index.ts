@@ -16,6 +16,7 @@ export type RateLimitScope =
   | "interview:create"
   | "interview:followup"
   | "interview:hint"
+  | "interview:sync"
   | "evaluation:run"
   | "evaluation:pdf"
   | "practice:create"
@@ -39,6 +40,7 @@ export const RATE_LIMIT_RULES: Record<RateLimitScope, RateLimitRule> = {
   "interview:create": { limit: 15, windowSeconds: 60 * 60 },
   "interview:followup": { limit: 60, windowSeconds: 60 * 60 },
   "interview:hint": { limit: 30, windowSeconds: 60 * 60 },
+  "interview:sync": { limit: 600, windowSeconds: 60 * 60 },
   "evaluation:run": { limit: 15, windowSeconds: 60 * 60 },
   "evaluation:pdf": { limit: 30, windowSeconds: 60 * 60 },
   "practice:create": { limit: 15, windowSeconds: 60 * 60 },

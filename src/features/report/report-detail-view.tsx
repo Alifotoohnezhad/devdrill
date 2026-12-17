@@ -11,7 +11,6 @@ import {
   ChevronDown,
   Download,
   Loader2,
-  Printer,
   Sparkles,
   Target,
   TrendingUp,
@@ -235,14 +234,6 @@ export function ReportDetailView({
               <span>{dict.report.downloadPdf}</span>
             </Button>
           </a>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
-          >
-            <Printer className="h-4 w-4" />
-            <span>{dict.report.printPdf}</span>
-          </Button>
           <Button
             size="sm"
             loading={startingPractice}

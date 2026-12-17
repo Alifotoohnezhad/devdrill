@@ -90,7 +90,7 @@ export const enDictionary = {
         step: "02",
         title: "Complete the Live Session",
         description:
-          "Answer questions at your own pace with follow-up questions, code input, voice typing, and a live timer.",
+          "Answer questions at your own pace with follow-up questions, code input, and a live countdown timer.",
       },
       {
         step: "03",
@@ -348,13 +348,19 @@ export const enDictionary = {
     resumeOptionalHint: "Optional — attach a resume only if you want extra context.",
     resumeRequiredHint: "Required — upload or select a processed resume to begin.",
     resumeDrop: "Drop your PDF resume here, or click to select a file (Max 5MB)",
-    resumeUploading: "Uploading and reviewing your resume...",
+    resumeUploading: "Uploading your resume...",
+    resumeAnalyzing: "Reading and analyzing your resume...",
     resumeUploadSuccess: "Your resume was uploaded and reviewed successfully.",
     resumeDeleteSuccess: "Resume removed.",
     resumeDisclaimer:
       "The match score is a general estimate to help improve your resume and does not guarantee employer screening results.",
     resumeDelete: "Delete Resume",
-    resumeNone: "No resume uploaded yet.",
+    notSelected: "Not selected",
+    requiredFieldsHint:
+      "Select at least one skill, an experience level, and a question count to start.",
+    selectLevelRequired: "Please select a target experience level.",
+    selectQuestionCountRequired: "Please select a question count.",
+    resumeNone: "No resume uploaded for this interview yet.",
     resumeSignInNeeded: "Sign in to upload and use a resume.",
     resumeSelectPrompt: "Select a processed resume to start a Resume-Based Interview.",
     resumeStatus: {
@@ -397,11 +403,15 @@ export const enDictionary = {
     requestHint: "Get a Hint",
     hintLoading: "Preparing a hint...",
     assistedBadge: "Hints Used",
-    voiceStart: "Voice Input",
-    voiceStop: "Stop Recording",
-    voiceNotice:
-      "Voice input uses your browser's speech recognition and requests microphone access only when you turn it on.",
-    voiceUnsupported: "Voice input is not supported in this browser.",
+    offlineTitle: "Internet connection lost — timer paused",
+    offlineDesc:
+      "Your progress and draft answer are saved. The interview will resume from this exact second as soon as you reconnect.",
+    backOnlineToast: "Connection restored — interview resumed.",
+    timeRemaining: "Time Remaining",
+    timeExpiredAutoFinish:
+      "Time is up — finishing your interview and generating your report...",
+    allAnsweredAutoFinish:
+      "All questions answered — generating your evaluation report...",
     questionsList: "Interview Questions",
     stepDone: "Answered",
     stepActive: "Current",
@@ -447,9 +457,14 @@ export const enDictionary = {
     previousScore: "Previous Score",
     currentScore: "Current Score",
     deltaLabel: "Change",
-    reportsListTitle: "Your Reports",
+    reportsListTitle: "Reports & Sessions",
     reportsListSub:
-      "Review completed interviews, track progress on weak topics, and download PDF reports.",
+      "Continue interrupted interviews right where you left off or review completed evaluation reports.",
+    inProgressTitle: "In-Progress Interviews",
+    inProgressSub: "Resume right from your saved question and timer.",
+    completedReportsTitle: "Completed Reports",
+    remainingShort: "left",
+    resumeNow: "Continue Interview",
     noReports:
       "No reports yet. Complete an interview to generate your first report.",
     translatingReport: "Translating report content to English...",

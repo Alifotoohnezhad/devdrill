@@ -14,7 +14,7 @@ import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
 import { loginSchema, resolveValidationErrorCode } from "@/validators";
 import type { UserProfileDTO } from "@/types";
 
-export function LoginForm() {
+export function LoginForm({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { dict, setUser, toast } = useApp();
@@ -119,8 +119,7 @@ export function LoginForm() {
     ? getLocalizedErrorMessage(errorCode, dict)
     : null;
 
-  return (
-    <AuthShell title={dict.auth.loginTitle} subtitle={dict.auth.loginSub}>
+  const formContent = (
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Button
@@ -246,6 +245,15 @@ export function LoginForm() {
           </Link>
         </p>
       </div>
+  );
+
+  if (embedded) {
+    return formContent;
+  }
+
+  return (
+    <AuthShell title={dict.auth.loginTitle} subtitle={dict.auth.loginSub}>
+      {formContent}
     </AuthShell>
   );
 }

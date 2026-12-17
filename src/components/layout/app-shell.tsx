@@ -14,6 +14,7 @@ import { APP_NAV_ITEMS, MOBILE_NAV_ITEMS } from "@/config/navigation";
 import { useApp } from "@/components/providers/app-providers";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { UserProfileDTO } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -136,15 +137,16 @@ export function AppShell({
                   </p>
                 </div>
               </Link>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                title={dict.nav.signOut}
-                aria-label={dict.nav.signOut}
-                className="flex h-12 w-10 shrink-0 items-center justify-center rounded-xl border border-danger-text/25 bg-danger-bg/60 text-danger-text transition-colors hover:bg-danger-bg cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
+              <Tooltip content={dict.nav.signOut}>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  aria-label={dict.nav.signOut}
+                  className="flex h-12 w-10 shrink-0 items-center justify-center rounded-xl border border-danger-text/25 bg-danger-bg/60 text-danger-text transition-colors hover:bg-danger-bg cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </Tooltip>
             </div>
           ) : (
             <div className="rounded-xl border border-brand/30 bg-brand-soft/60 p-3 space-y-2">

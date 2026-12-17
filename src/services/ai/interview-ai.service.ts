@@ -132,7 +132,7 @@ export async function runLiveHintGeneration(params: {
       operation: "HINT",
       requestId: params.requestId,
       userId: params.actor.kind === "user" ? params.actor.userId : undefined,
-      timeoutMs: 15_000,
+      timeoutMs: 25_000,
     });
 
     await finalizeUsage({
