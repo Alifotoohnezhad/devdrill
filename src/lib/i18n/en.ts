@@ -5,6 +5,7 @@ export const enDictionary = {
   common: {
     loading: "Loading...",
     save: "Save",
+    edit: "Edit",
     cancel: "Cancel",
     delete: "Delete",
     confirm: "Confirm",
@@ -104,9 +105,11 @@ export const enDictionary = {
           "Start a focused follow-up session on the areas you missed and track your progress on the dashboard.",
       },
     ],
-    domainsTitle: "9 Supported Engineering Fields",
+    domainsTitle: "Popular Engineering Fields",
     domainsSub:
-      "Choose your field to see relevant skills and start practicing right away.",
+      "Start with a popular field below, or combine skills across all 25 engineering domains inside Interview Setup.",
+    moreDomainsNote:
+      "+16 more specialized fields (Database Engineering, Algorithms & CS, System Design, Data Eng, Embedded, Web3, Compilers & more) are available in Interview Setup.",
     sampleTitle: "Clear, Actionable Performance Reports",
     sampleSub:
       "Review how you performed across key areas and see exactly what to practice next.",
@@ -116,7 +119,7 @@ export const enDictionary = {
     footerRights: "All rights reserved.",
     footerTagline:
       "Structured technical interview practice, clear skill feedback, and resume guidance to help you walk into your next interview prepared.",
-    footerBadges: ["9 Tech Fields", "English & Persian", "PDF Reports"],
+    footerBadges: ["25 Tech Domains", "English & Persian", "PDF Reports"],
     footerColumns: {
       product: "Product",
       workspace: "Workspace",
@@ -263,10 +266,65 @@ export const enDictionary = {
     subtitle:
       "Choose your interview type, field, skills, difficulty, and number of questions to get started.",
     stepMode: "1. Choose Interview Type",
-    step1: "2. Select Engineering Field",
+    step1: "2. Domains & Skills",
     step2: "3. Choose Skills & Technologies",
-    step3: "4. Difficulty Level, Question Count & Language",
-    questionCountLabel: "Number of Questions",
+    step3: "3. Target Experience Level",
+    stepLevelDesc:
+      "Question depth, follow-up rigor, and evaluation expectations adapt to this level.",
+    levelFocusLead: "Interview focus:",
+    stepQuestionsTitle: "4. Question Count",
+    estimatedDuration: "Est.",
+    minutesUnit: "min",
+    questionsShortUnit: "Qs",
+    languageAutoHint:
+      "Interview language automatically follows your active site language.",
+    domainShareLabel: "Question share by domain",
+    skillsUnit: "skills",
+    domainsUnit: "domains",
+    editSkills: "Edit Skills",
+    selectSkills: "Select Skills",
+    removeDomain: "Remove",
+    moreSkills: "more",
+    noSkillsSelected:
+      "No skills selected yet. Pick the exact skills you want assessed across 25 engineering domains.",
+    resumeBilingualNote:
+      "Supports Persian, English, and mixed-language PDF resumes regardless of your active interface language.",
+    skillStudio: {
+      title: "Select Interview Skills",
+      subtitle:
+        "Browse 25 engineering domains and pick only the skills you want assessed.",
+      searchPlaceholder:
+        "Search any domain, language, framework, database, or skill (e.g. React, k8s, pg, dp)...",
+      filterDomainsPlaceholder: "Filter domains...",
+      allSections: "All Sections",
+      selectAll: "Select all",
+      deselectAll: "Deselect all",
+      relatedTo: "Related to",
+      globalResults: "Search results",
+      backToBrowse: "Back to browsing",
+      noSearchTitle: "No matching skills found",
+      noSearchHint:
+        "Try another keyword or shorthand (like k8s, pg, ts, dp, react) or clear your search.",
+      clearSearch: "Clear search",
+      tabDomains: "Domains",
+      tabSkills: "Skills",
+      backToDomains: "Domains",
+      selectedTrigger: "My Selection",
+      drawerTitle: "Your Selected Skills",
+      clearAll: "Clear All",
+      clearAllConfirm: "Remove all selected skills?",
+      confirmYes: "Yes, clear",
+      cancel: "Cancel",
+      confirmAndContinue: "Confirm & Continue",
+      emptySelected:
+        "No skills selected yet. Explore domains and tick the skills you want to practice.",
+      emptyValidation:
+        "Please select at least one skill before continuing.",
+      legacyBadge: "Legacy",
+      deprecatedBadge: "Deprecated",
+      maxLimitReached: "You can select up to 30 skills per interview.",
+    },
+    questionCountLabel: "Question Count",
     questionCountHint: "Choose how many questions you want in this session.",
     guestQuestionHint: "Guest mode supports 3 or 5 questions. Sign in to unlock up to 10.",
     modeLabel: "Interview Type",
@@ -372,6 +430,7 @@ export const enDictionary = {
       HIGH: "High Confidence",
     },
     rubricTitle: "Performance Overview",
+    domainBreakdownTitle: "Score by Domain",
     takeawaysTitle: "Key Takeaways",
     strengths: "Strengths",
     weakTopics: "Areas to Improve",

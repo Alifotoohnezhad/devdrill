@@ -1,5 +1,7 @@
+import { getDomainRubric } from "@/config/domains";
 import type {
   AssessmentConfidence,
+  DomainId,
   EvaluationRubric,
   Locale,
   SeniorityLevel,
@@ -9,6 +11,7 @@ export interface LevelCalibrationInput {
   proposedLevel: SeniorityLevel;
   proposedConfidence: AssessmentConfidence;
   rubric: EvaluationRubric;
+  domainId?: DomainId;
   answeredQuestionsCount: number;
   totalQuestionsCount: number;
   evidenceCount: number;
@@ -29,28 +32,39 @@ export function clampScore(value: number, min = 0, max = 100): number {
 }
 
 /**
- * Computes weighted 4-pillar rubric score:
- * Technical Accuracy (35%), Problem Solving (30%), Code Quality (20%), Communication (15%).
+ * Computes domain-aware weighted 4-pillar rubric score (falls back to 35/30/20/15).
  */
-export function computeWeightedRubricScore(rubric: EvaluationRubric): number {
+export function computeWeightedRubricScore(
+  rubric: EvaluationRubric,
+  domainId?: DomainId,
+): number {
+  const weights = domainId
+    ? getDomainRubric(domainId).weights
+    : {
+        technicalAccuracy: 0.35,
+        problemSolving: 0.3,
+        codeQuality: 0.2,
+        communication: 0.15,
+      };
+
   const weighted =
-    rubric.technicalAccuracy * 0.35 +
-    rubric.problemSolving * 0.3 +
-    rubric.codeQuality * 0.2 +
-    rubric.communication * 0.15;
+    rubric.technicalAccuracy * weights.technicalAccuracy +
+    rubric.problemSolving * weights.problemSolving +
+    rubric.codeQuality * weights.codeQuality +
+    rubric.communication * weights.communication;
   return clampScore(weighted);
 }
 
 /**
- * Enforces transparent, evidence-based seniority level guardrails (Part 9):
- * - STAFF is never granted solely from a high numerical score; it requires unassisted depth,
- *   multi-question evidence, and strong problem-solving + technical accuracy.
+ * Enforces transparent, evidence-based seniority level guardrails across all 8 levels:
+ * - STAFF / PRINCIPAL / DISTINGUISHED require unassisted architectural depth, multi-question
+ *   evidence, and high technical + problem-solving scores.
  * - Low answer coverage automatically caps level and lowers assessment confidence.
  */
 export function calibrateLevelAssessment(
   input: LevelCalibrationInput,
 ): CalibratedAssessment {
-  const overallScore = computeWeightedRubricScore(input.rubric);
+  const overallScore = computeWeightedRubricScore(input.rubric, input.domainId);
   const notes: string[] = [];
   const isFa = input.locale === "fa";
 
@@ -61,6 +75,21 @@ export function calibrateLevelAssessment(
 
   let assessedLevel: SeniorityLevel = input.proposedLevel;
   let confidence: AssessmentConfidence = input.proposedConfidence;
+
+  // Enforce DISTINGUISHED / PRINCIPAL gate
+  if (assessedLevel === "DISTINGUISHED" || assessedLevel === "PRINCIPAL") {
+    const meetsPrincipalCriteria =
+      overallScore >= 93 &&
+      input.rubric.technicalAccuracy >= 90 &&
+      input.rubric.problemSolving >= 90 &&
+      input.answeredQuestionsCount >= 4 &&
+      input.evidenceCount >= 3 &&
+      !input.assistedWithHints;
+
+    if (!meetsPrincipalCriteria) {
+      assessedLevel = "STAFF";
+    }
+  }
 
   // Enforce strict STAFF gate
   if (assessedLevel === "STAFF") {
@@ -77,8 +106,21 @@ export function calibrateLevelAssessment(
       notes.push(
         isFa
           ? "سطح پیشنهادی به دلیل نیاز به شواهد عمیق‌تر معماری و پاسخ‌دهی مستقل در سطح سینیور تنظیم شد."
-          : "Adjusted from Staff to Senior based on independent multi-question architectural depth.",
+          : "Adjusted from Staff+ to Senior based on independent multi-question architectural depth.",
       );
+    }
+  }
+
+  // Enforce LEAD gate
+  if (assessedLevel === "LEAD") {
+    const meetsLeadCriteria =
+      overallScore >= 82 &&
+      input.rubric.technicalAccuracy >= 78 &&
+      input.rubric.problemSolving >= 78 &&
+      input.answeredQuestionsCount >= 3;
+
+    if (!meetsLeadCriteria) {
+      assessedLevel = "SENIOR";
     }
   }
 
@@ -113,7 +155,7 @@ export function calibrateLevelAssessment(
   // Coverage & hint-assistance confidence calibration
   if (input.answeredQuestionsCount === 0 || coverageRatio < 0.4) {
     confidence = "LOW";
-    if (assessedLevel !== "JUNIOR") {
+    if (assessedLevel !== "JUNIOR" && assessedLevel !== "INTERN") {
       assessedLevel = "JUNIOR";
     }
     notes.push(

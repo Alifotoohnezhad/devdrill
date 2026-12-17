@@ -4,7 +4,7 @@ import path from "node:path";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { getDomainById } from "@/config/domains";
-import { SENIORITY_META, SENIORITY_ORDER } from "@/constants";
+import { SENIORITY_META, getSeniorityStepperWindow } from "@/constants";
 import {
   formatLocalizedDate,
   formatLocalizedNumber,
@@ -768,12 +768,11 @@ export async function renderBilingualReportPdf(
     sy -= 14;
   }
 
-  // 4-Tier Seniority Stepper
+  // 4-Tier Seniority Stepper (adapts cleanly across all 8 levels)
   const tierGap = 6;
   const tierW = (levelCardW - 28 - tierGap * 3) / 4;
-  const orderedTiers = isRtl
-    ? [...SENIORITY_ORDER].reverse()
-    : [...SENIORITY_ORDER];
+  const visibleTiers = getSeniorityStepperWindow(input.assessedLevel);
+  const orderedTiers = isRtl ? [...visibleTiers].reverse() : [...visibleTiers];
   const tierTopY = y - bentoH + 33;
 
   orderedTiers.forEach((tier, idx) => {

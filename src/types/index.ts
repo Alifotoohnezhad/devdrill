@@ -6,13 +6,37 @@ export type DomainId =
   | "backend"
   | "fullstack"
   | "mobile"
-  | "devops"
-  | "aiml"
-  | "security"
+  | "desktop"
+  | "database"
   | "qa"
-  | "gamedev";
+  | "devops"
+  | "security"
+  | "data_engineering"
+  | "data_science"
+  | "aiml"
+  | "algorithms"
+  | "architecture"
+  | "networking"
+  | "embedded"
+  | "gamedev"
+  | "web3"
+  | "compiler"
+  | "enterprise"
+  | "automation"
+  | "performance"
+  | "ux_accessibility"
+  | "leadership"
+  | "developer_tools";
 
-export type SeniorityLevel = "JUNIOR" | "MID_LEVEL" | "SENIOR" | "STAFF";
+export type SeniorityLevel =
+  | "INTERN"
+  | "JUNIOR"
+  | "MID_LEVEL"
+  | "SENIOR"
+  | "LEAD"
+  | "STAFF"
+  | "PRINCIPAL"
+  | "DISTINGUISHED";
 
 export type InterviewMode = "STANDARD" | "WEAK_TOPICS" | "RESUME_BASED";
 
@@ -46,15 +70,49 @@ export type SubscriptionPlan = "FREE" | "PRO" | "TEAM";
 
 export type AssessmentConfidence = "LOW" | "MEDIUM" | "HIGH";
 
+export type TechnologyCategoryType =
+  | "LANGUAGE"
+  | "FRAMEWORK"
+  | "LIBRARY"
+  | "PLATFORM"
+  | "DATABASE"
+  | "TOOL"
+  | "INFRASTRUCTURE"
+  | "CONCEPT"
+  | "STANDARD";
+
+export type TechnologyLifecycle =
+  | "ACTIVE"
+  | "EMERGING"
+  | "LEGACY"
+  | "DEPRECATED";
+
+export interface DomainRubricConfig {
+  weights: {
+    technicalAccuracy: number;
+    problemSolving: number;
+    codeQuality: number;
+    communication: number;
+  };
+  coreDimensions: string[];
+  seniorSignals: string[];
+  staffSignals: string[];
+}
+
 export interface EngineeringDomain {
   id: DomainId;
+  code: string;
+  categorySlug: string;
+  isFeatured: boolean;
   name: Record<Locale, string>;
   shortName: Record<Locale, string>;
   description: Record<Locale, string>;
   stacks: string[];
   defaultStacks: string[];
+  aliases: string[];
   interviewerPersona: Record<Locale, string>;
   evaluationFocus: Record<Locale, string[]>;
+  rubric: DomainRubricConfig;
 }
 
 export interface EvaluationRubric {
@@ -64,9 +122,17 @@ export interface EvaluationRubric {
   communication: number;
 }
 
+export interface DomainScoreBreakdown {
+  domainId: string;
+  score: number; // 0 - 100
+  questionCount: number;
+  skillsCovered: string[];
+}
+
 export interface QuestionFeedback {
   questionIndex: number;
   questionId?: string;
+  domainId?: string;
   topic: string;
   question: string;
   userAnswer: string;
@@ -89,6 +155,7 @@ export interface EvaluationResult {
   levelSummary: string;
   nextLevelAdvice: string;
   rubric: EvaluationRubric;
+  domainScores?: DomainScoreBreakdown[];
   strengths: string[];
   weakTopics: string[];
   evidence: string[];

@@ -9,7 +9,7 @@ import {
 } from "@/features/report/report-detail-view";
 import { DashboardSkeleton } from "@/components/ui/skeleton";
 import { AppError } from "@/lib/utils/api-response";
-import type { Locale } from "@/types";
+import type { DomainScoreBreakdown, Locale } from "@/types";
 
 async function ReportDetailContent({
   paramsPromise,
@@ -61,6 +61,9 @@ async function ReportDetailContent({
       recommendedNextSkills: report.recommendedNextSkills,
       practiceRecommendations: report.practiceRecommendations,
       questionReviews: report.questionReviews,
+      domainScores: Array.isArray(report.domainScores)
+        ? (report.domainScores as unknown as DomainScoreBreakdown[])
+        : undefined,
       assistedWithHints: report.assistedWithHints,
       evaluationVersion: report.evaluationVersion,
       parentComparison,

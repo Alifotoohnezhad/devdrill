@@ -17,7 +17,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { getDomainById } from "@/config/domains";
-import { SENIORITY_META, SENIORITY_ORDER } from "@/constants";
+import {
+  SENIORITY_META,
+  getSeniorityStepperWindow,
+} from "@/constants";
 import { useApp } from "@/components/providers/app-providers";
 import { Badge, SeniorityBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +35,7 @@ import { formatLocalizedDate, formatLocalizedNumber } from "@/lib/i18n";
 import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
 import type {
   AssessmentConfidence,
+  DomainScoreBreakdown,
   Locale,
   QuestionFeedback,
   SeniorityLevel,
@@ -59,6 +63,7 @@ export interface ReportDetailDTO {
   recommendedNextSkills: string[];
   practiceRecommendations: string[];
   questionReviews: QuestionFeedback[];
+  domainScores?: DomainScoreBreakdown[];
   assistedWithHints: boolean;
   evaluationVersion: string;
   parentComparison: {
@@ -384,7 +389,7 @@ export function ReportDetailView({
           </div>
 
           <div className="grid grid-cols-4 gap-1.5">
-            {SENIORITY_ORDER.map((tier) => {
+            {getSeniorityStepperWindow(report.assessedLevel).map((tier) => {
               const active = tier === report.assessedLevel;
               return (
                 <div
@@ -428,6 +433,53 @@ export function ReportDetailView({
           </div>
         </Card>
       </div>
+
+      {/* Multi-Domain Score Breakdown (when multiple domains were evaluated) */}
+      {report.domainScores && report.domainScores.length > 1 ? (
+        <Card className="p-5 space-y-4">
+          <h2 className="text-sm font-bold text-foreground">
+            {dict.report.domainBreakdownTitle}
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {report.domainScores.map((ds) => {
+              const dInfo = getDomainById(ds.domainId);
+              return (
+                <div
+                  key={ds.domainId}
+                  className="space-y-2 rounded-xl border border-border-subtle bg-canvas p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-extrabold text-foreground">
+                      {dInfo.name[locale]}
+                    </span>
+                    <Badge variant={ds.score >= 70 ? "emerald" : "warn"}>
+                      {formatLocalizedNumber(ds.score, locale)}%
+                    </Badge>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
+                    <div
+                      className="h-full rounded-full bg-brand"
+                      style={{ width: `${Math.min(100, Math.max(0, ds.score))}%` }}
+                    />
+                  </div>
+                  {ds.skillsCovered.length > 0 ? (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {ds.skillsCovered.slice(0, 4).map((sk) => (
+                        <span
+                          key={sk}
+                          className="rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                        >
+                          {sk}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       {/* Strengths, Weaknesses, Evidence & Next-Level Roadmap */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

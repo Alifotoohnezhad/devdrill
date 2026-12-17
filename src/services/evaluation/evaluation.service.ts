@@ -15,7 +15,12 @@ import { wrapUntrustedContent } from "@/lib/security/sanitize";
 import { AppError, createRequestId } from "@/lib/utils/api-response";
 import { ERROR_CODES, EVALUATION_RUBRIC_VERSION } from "@/constants";
 import { isDomainId } from "@/config/domains";
-import type { DomainId, Locale, QuestionFeedback } from "@/types";
+import type {
+  DomainId,
+  DomainScoreBreakdown,
+  Locale,
+  QuestionFeedback,
+} from "@/types";
 
 export async function evaluateInterviewSession(params: {
   sessionId: string;
@@ -113,10 +118,15 @@ export async function evaluateInterviewSession(params: {
       ? session.domain
       : "fullstack";
 
+    const secondaryDomains: DomainId[] = (session.secondaryDomains ?? []).filter(
+      (d): d is DomainId => isDomainId(d),
+    );
+
     const aiEval = await runInterviewEvaluationAI({
       actor: params.actor,
       requestId: params.requestId,
       domain: domainId,
+      secondaryDomains,
       techStack: session.techStack,
       targetLevel: session.targetLevel,
       locale: session.language,
@@ -129,6 +139,7 @@ export async function evaluateInterviewSession(params: {
       proposedLevel: aiEval.assessedLevel,
       proposedConfidence: aiEval.confidence,
       rubric: aiEval.rubric,
+      domainId,
       answeredQuestionsCount,
       totalQuestionsCount: questions.length,
       evidenceCount: aiEval.evidence.length,
@@ -146,6 +157,8 @@ export async function evaluateInterviewSession(params: {
         return {
           questionIndex: matchedQ ? matchedQ.orderIndex : idx,
           questionId: matchedQ?.id,
+          domainId:
+            rev.domainId && isDomainId(rev.domainId) ? rev.domainId : domainId,
           topic: rev.topic || matchedQ?.topic || "General",
           question: matchedQ?.questionText ?? `Question ${idx + 1}`,
           userAnswer: candidateAns,
@@ -162,6 +175,28 @@ export async function evaluateInterviewSession(params: {
         };
       },
     );
+
+    // Compute per-domain scores when multiple domains were evaluated
+    const skillsMap =
+      session.selectedSkillsByDomain &&
+      typeof session.selectedSkillsByDomain === "object"
+        ? (session.selectedSkillsByDomain as Record<string, string[]>)
+        : {};
+    const domainBucket = new Map<string, number[]>();
+    for (const rev of enrichedReviews) {
+      const dKey = rev.domainId ?? domainId;
+      const arr = domainBucket.get(dKey) ?? [];
+      arr.push(rev.score * 10);
+      domainBucket.set(dKey, arr);
+    }
+    const domainScores: DomainScoreBreakdown[] = Array.from(
+      domainBucket.entries(),
+    ).map(([dId, scores]) => ({
+      domainId: dId,
+      score: Math.round(scores.reduce((s, v) => s + v, 0) / scores.length),
+      questionCount: scores.length,
+      skillsCovered: skillsMap[dId] ?? [],
+    }));
 
     const finalLevelSummary =
       calibrated.calibrationNotes.length > 0
@@ -202,6 +237,7 @@ export async function evaluateInterviewSession(params: {
           recommendedNextSkills: aiEval.recommendedNextSkills,
           practiceRecommendations: aiEval.practiceRecommendations,
           questionReviews: enrichedReviews as unknown as object,
+          domainScores: domainScores as unknown as object,
           localizedContent: initialLocalizedCache as unknown as object,
           assistedWithHints: session.assistedWithHints,
           evaluationVersion: EVALUATION_RUBRIC_VERSION,

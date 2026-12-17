@@ -5,9 +5,13 @@ import { getServerEnv } from "@/config/environment";
 import {
   hasPdfMagicBytes,
   sanitizeFileName,
-  stripControlChars,
   wrapUntrustedContent,
 } from "@/lib/security/sanitize";
+import {
+  detectResumeLanguageProfile,
+  normalizeExtractedPdfText,
+  type ResumeLanguageProfile,
+} from "@/services/resume/pdf-text-normalizer";
 import {
   deletePrivateFile,
   uploadPrivateFile,
@@ -19,17 +23,9 @@ import { AppError } from "@/lib/utils/api-response";
 import { ERROR_CODES } from "@/constants";
 import type { DomainId, Locale } from "@/types";
 
-const MAX_EXTRACTED_CHARS = 24_000;
-const PDF_PARSE_TIMEOUT_MS = 10_000;
+export { detectResumeLanguageProfile, normalizeExtractedPdfText, type ResumeLanguageProfile };
 
-export function normalizeExtractedPdfText(raw: string): string {
-  return stripControlChars(raw)
-    .replace(/\r\n/g, "\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, MAX_EXTRACTED_CHARS);
-}
+const PDF_PARSE_TIMEOUT_MS = 12_000;
 
 async function extractPdfWithTimeout(
   bytes: Uint8Array,
@@ -44,16 +40,24 @@ async function extractPdfWithTimeout(
   });
 
   try {
+    // Extract page-by-page first to preserve clean page boundaries for multi-page resumes
     const extraction = await Promise.race([
-      extractText(bytes, { mergePages: true }),
+      extractText(bytes, { mergePages: false }),
       timeoutPromise,
     ]);
     const rawText = Array.isArray(extraction.text)
-      ? extraction.text.join("\n")
+      ? extraction.text
+          .map((page, idx) =>
+            extraction.text.length > 1
+              ? `--- Page ${idx + 1} ---\n${page}`
+              : String(page ?? ""),
+          )
+          .join("\n\n")
       : String(extraction.text ?? "");
     return {
       text: rawText,
-      totalPages: typeof extraction.totalPages === "number" ? extraction.totalPages : 1,
+      totalPages:
+        typeof extraction.totalPages === "number" ? extraction.totalPages : 1,
     };
   } finally {
     if (timer) clearTimeout(timer);
@@ -134,6 +138,8 @@ export async function uploadAndAnalyzeResume(params: {
     );
   }
 
+  const resumeLanguageProfile = detectResumeLanguageProfile(normalizedText);
+
   // Upload to private storage bucket
   const uploaded = await uploadPrivateFile({
     bucket: "resumes",
@@ -162,7 +168,7 @@ export async function uploadAndAnalyzeResume(params: {
   const { wrapped, injectionSignalsDetected } = wrapUntrustedContent(
     "UNTRUSTED_RESUME_DATA",
     normalizedText,
-    14_000,
+    18_000,
   );
 
   if (injectionSignalsDetected > 0) {
@@ -184,6 +190,7 @@ export async function uploadAndAnalyzeResume(params: {
       requestId: params.requestId,
       targetDomain: params.targetDomain,
       locale: params.locale,
+      resumeLanguageProfile,
       wrappedResumeData: wrapped,
     });
 

@@ -5,11 +5,42 @@ import type {
 } from "@/types";
 
 export const SENIORITY_ORDER: readonly SeniorityLevel[] = [
+  "INTERN",
+  "JUNIOR",
+  "MID_LEVEL",
+  "SENIOR",
+  "LEAD",
+  "STAFF",
+  "PRINCIPAL",
+  "DISTINGUISHED",
+] as const;
+
+export const CORE_SENIORITY_LADDER: readonly SeniorityLevel[] = [
   "JUNIOR",
   "MID_LEVEL",
   "SENIOR",
   "STAFF",
 ] as const;
+
+/**
+ * Returns a clean 4-tier window around the assessed seniority level for compact
+ * report cards & PDF steppers without overflowing horizontally.
+ */
+export function getSeniorityStepperWindow(
+  assessedLevel: SeniorityLevel,
+): SeniorityLevel[] {
+  if (assessedLevel === "INTERN") {
+    return ["INTERN", "JUNIOR", "MID_LEVEL", "SENIOR"];
+  }
+  if (
+    assessedLevel === "LEAD" ||
+    assessedLevel === "PRINCIPAL" ||
+    assessedLevel === "DISTINGUISHED"
+  ) {
+    return ["LEAD", "STAFF", "PRINCIPAL", "DISTINGUISHED"];
+  }
+  return ["JUNIOR", "MID_LEVEL", "SENIOR", "STAFF"];
+}
 
 export const SENIORITY_META: Record<
   SeniorityLevel,
@@ -20,43 +51,93 @@ export const SENIORITY_META: Record<
     criteria: { en: string; fa: string };
   }
 > = {
-  JUNIOR: {
+  INTERN: {
     minScoreHint: 0,
+    label: { en: "Intern Engineer", fa: "کارآموز مهندسی (Intern)" },
+    shortLabel: { en: "Intern", fa: "کارآموز" },
+    criteria: {
+      en: "Core programming fundamentals, clean syntax, basic debugging, and willingness to reason step by step.",
+      fa: "تسلط بر مبانی برنامه‌نویسی، ساختار کد تمیز، دیباگ ساده و استدلال گام‌به‌گام.",
+    },
+  },
+  JUNIOR: {
+    minScoreHint: 35,
     label: { en: "Junior Engineer", fa: "مهندس جونیور (Junior)" },
     shortLabel: { en: "Junior", fa: "جونیور" },
     criteria: {
-      en: "Solid core syntax, basic debugging, and guided feature implementation.",
-      fa: "تسلط بر مفاهیم پایه، دیباگ اولیه و پیاده‌سازی قابلیت‌ها با راهنمایی.",
+      en: "Solid core syntax, guided feature implementation, practical debugging, and foundational tool fluency.",
+      fa: "پیاده‌سازی درست فیچرها، تسلط بر ابزارهای اصلی حوزه و رفع باگ‌های رایج.",
     },
   },
   MID_LEVEL: {
-    minScoreHint: 60,
+    minScoreHint: 55,
     label: { en: "Mid-Level Engineer", fa: "مهندس میدلول (Mid-Level)" },
     shortLabel: { en: "Mid-Level", fa: "میدلول" },
     criteria: {
-      en: "Independent feature ownership, clean async & state handling, testing, and API modeling.",
-      fa: "مالکیت مستقل قابلیت‌ها، مدیریت تمیز همزمانی و State، تست‌نویسی و طراحی API.",
+      en: "Independent feature ownership, edge-case handling, clean async & state modeling, testing, and production debugging.",
+      fa: "مالکیت مستقل قابلیت‌ها، مدیریت Edge Caseها، تست‌نویسی و دیباگ مطمئن در پروداکشن.",
     },
   },
   SENIOR: {
-    minScoreHint: 78,
-    label: { en: "Senior Engineer", fa: "مهندس سینیور (Senior)" },
-    shortLabel: { en: "Senior", fa: "سینیور" },
+    minScoreHint: 74,
+    label: { en: "Senior Engineer", fa: "مهندس سنیور (Senior)" },
+    shortLabel: { en: "Senior", fa: "سنیور" },
     criteria: {
-      en: "Strong architectural trade-offs, scalability, security-first design, observability, and mentorship.",
-      fa: "تحلیل دقیق Trade-offهای معماری، مقیاس‌پذیری، امنیت، مانیتورینگ و راهنمایی تیم.",
+      en: "Strong architectural trade-offs, scalability, security-first design, observability, performance tuning, and mentorship.",
+      fa: "تحلیل دقیق Trade-offهای معماری، مقیاس‌پذیری، امنیت، کارایی و هدایت کیفیت کد تیم.",
+    },
+  },
+  LEAD: {
+    minScoreHint: 82,
+    label: { en: "Lead Engineer", fa: "تیم‌لید فنی (Lead)" },
+    shortLabel: { en: "Lead", fa: "تیم‌لید" },
+    criteria: {
+      en: "End-to-end team technical leadership, delivery reliability, technical debt strategy, standards, and mentoring.",
+      fa: "هدایت فنی پروژه و تیم، مدیریت بدهی فنی، استانداردسازی مهندسی و منتورینگ.",
     },
   },
   STAFF: {
-    minScoreHint: 90,
-    label: { en: "Staff / Lead Engineer", fa: "مهندس Staff / لید" },
-    shortLabel: { en: "Staff", fa: "لید / Staff" },
+    minScoreHint: 88,
+    label: { en: "Staff Engineer", fa: "مهندس استف (Staff)" },
+    shortLabel: { en: "Staff", fa: "استف" },
     criteria: {
-      en: "Org-wide systems architecture, multi-team technical strategy, risk mitigation, and deep trade-off clarity.",
-      fa: "معماری سیستم در مقیاس سازمانی، استراتژی فنی بین‌تیمی، مدیریت ریسک و عمق استدلال مهندسی.",
+      en: "Cross-team systems architecture, RFCs/ADRs, risk mitigation, distributed trade-offs, and multi-team technical leverage.",
+      fa: "طراحی سیستم‌های بین‌تیمی، نوشتن RFC/ADR، مدیریت ریسک و حل چالش‌های پیچیده مقیاس.",
+    },
+  },
+  PRINCIPAL: {
+    minScoreHint: 93,
+    label: { en: "Principal Engineer", fa: "مهندس پرینسیپال (Principal)" },
+    shortLabel: { en: "Principal", fa: "پرینسیپال" },
+    criteria: {
+      en: "Organization-wide platform architecture, long-term technical bets, critical resilience, and cross-org alignment.",
+      fa: "معماری کلان پلتفرم در سطح سازمان، تصمیمات راهبردی فناوری و پایداری سیستم‌های حیاتی.",
+    },
+  },
+  DISTINGUISHED: {
+    minScoreHint: 96,
+    label: { en: "Distinguished Engineer", fa: "مهندس برجسته (Distinguished)" },
+    shortLabel: { en: "Distinguished", fa: "برجسته" },
+    criteria: {
+      en: "Multi-year technical vision, industry-grade architecture, foundational systems innovation, and executive engineering leadership.",
+      fa: "چشم‌انداز چندساله فناوری، معماری‌های پیشرو در مقیاس کلان و استانداردسازی سطح صنعت.",
     },
   },
 };
+
+export const QUESTION_ESTIMATED_MINUTES: Record<number, number> = {
+  3: 10,
+  5: 20,
+  7: 30,
+  10: 45,
+};
+
+export function estimateInterviewMinutes(questionCount: number): number {
+  if (QUESTION_ESTIMATED_MINUTES[questionCount]) {
+    return QUESTION_ESTIMATED_MINUTES[questionCount];
+  }
+  return Math.max(8, Math.round(questionCount * 4));
+}
 
 /**
  * Valid interview session state machine transitions (enforced server-side).
@@ -78,7 +159,6 @@ export const INTERVIEW_STATE_TRANSITIONS: Record<
 
 /**
  * Configurable estimated USD cost per 1M tokens (input / output).
- * Values are estimates for internal budget & quota control.
  */
 export const AI_MODEL_PRICING_USD_PER_1M: Record<
   string,
@@ -95,21 +175,22 @@ export const AI_MODEL_PRICING_USD_PER_1M: Record<
 };
 
 export const OPERATION_TOKEN_CAPS: Record<UsageOperation, number> = {
-  INTERVIEW_GENERATION: 2048,
+  INTERVIEW_GENERATION: 2560,
   FOLLOW_UP: 1024,
   HINT: 384,
-  RESUME_ANALYSIS: 2048,
-  ATS_EVALUATION: 2048,
+  RESUME_ANALYSIS: 2560,
+  ATS_EVALUATION: 2560,
   INTERVIEW_EVALUATION: 4096,
-  WEAK_TOPIC_GENERATION: 2048,
+  WEAK_TOPIC_GENERATION: 2560,
 };
 
-export const EVALUATION_RUBRIC_VERSION = "v1.0.0";
+export const EVALUATION_RUBRIC_VERSION = "v2.0.0";
 
 export const ALLOWED_QUESTION_COUNTS = [3, 5, 7, 10] as const;
 export const MIN_QUESTION_COUNT = 3;
 export const MAX_QUESTION_COUNT = 10;
 export const MAX_GUEST_QUESTION_COUNT = 5;
+export const MAX_SELECTED_SKILLS = 30;
 
 export const ERROR_CODES = {
   UNAUTHORIZED: "UNAUTHORIZED",

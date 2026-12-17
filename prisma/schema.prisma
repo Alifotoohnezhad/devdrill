@@ -20,10 +20,33 @@ enum ThemeMode {
 }
 
 enum SeniorityLevel {
+  INTERN
   JUNIOR
   MID_LEVEL
   SENIOR
+  LEAD
   STAFF
+  PRINCIPAL
+  DISTINGUISHED
+}
+
+enum TechnologyCategory {
+  LANGUAGE
+  FRAMEWORK
+  LIBRARY
+  PLATFORM
+  DATABASE
+  TOOL
+  INFRASTRUCTURE
+  CONCEPT
+  STANDARD
+}
+
+enum TechnologyLifecycleStatus {
+  ACTIVE
+  EMERGING
+  LEGACY
+  DEPRECATED
 }
 
 enum AssessmentConfidence {
@@ -209,8 +232,13 @@ model InterviewSession {
   parentSessionId      String?
   parentSession        InterviewSession?   @relation("PracticeLineage", fields: [parentSessionId], references: [id], onDelete: SetNull)
   childSessions        InterviewSession[]  @relation("PracticeLineage")
-  domain               String
-  techStack            String[]
+  domain                   String
+  secondaryDomains         String[]            @default([])
+  selectedSpecializationSlug String?
+  selectedLanguages        String[]            @default([])
+  selectedSkillsByDomain   Json?
+  domainWeights            Json?
+  techStack                String[]
   targetLevel          SeniorityLevel      @default(MID_LEVEL)
   assessedLevel        SeniorityLevel?
   mode                 InterviewMode       @default(STANDARD)
@@ -299,6 +327,7 @@ model EvaluationReport {
   recommendedNextSkills   String[]
   practiceRecommendations String[]
   questionReviews         Json
+  domainScores            Json?
   localizedContent        Json?
   assistedWithHints       Boolean              @default(false)
   evaluationVersion       String               @default("v1.0.0")
@@ -410,4 +439,194 @@ model RateLimitBucket {
   updatedAt DateTime @updatedAt
 
   @@index([resetAt])
+}
+
+// ============================================================================
+// PART 29 — EXTENSIBLE ENGINEERING DOMAIN & TECHNOLOGY TAXONOMY
+// ============================================================================
+
+model DomainCategory {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameEn        String
+  nameFa        String
+  descriptionEn String   @default("")
+  descriptionFa String   @default("")
+  orderIndex    Int      @default(0)
+  domains       Domain[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([orderIndex])
+}
+
+model Domain {
+  id                  String             @id @default(cuid())
+  slug                String             @unique
+  code                String
+  categoryId          String
+  category            DomainCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  nameEn              String
+  nameFa              String
+  shortNameEn         String
+  shortNameFa         String
+  descriptionEn       String             @db.Text
+  descriptionFa       String             @db.Text
+  interviewerPersonaEn String            @db.Text
+  interviewerPersonaFa String            @db.Text
+  evaluationFocusEn   String[]
+  evaluationFocusFa   String[]
+  aliases             String[]           @default([])
+  rubric              Json
+  isFeatured          Boolean            @default(false)
+  orderIndex          Int                @default(0)
+  specializations     Specialization[]
+  domainTechnologies  DomainTechnology[]
+  domainLanguages     DomainLanguage[]
+  topics              InterviewTopic[]
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([categoryId, orderIndex])
+  @@index([isFeatured, orderIndex])
+}
+
+model Specialization {
+  id            String           @id @default(cuid())
+  domainId      String
+  domain        Domain           @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  slug          String
+  nameEn        String
+  nameFa        String
+  descriptionEn String           @default("")
+  descriptionFa String           @default("")
+  orderIndex    Int              @default(0)
+  topics        InterviewTopic[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([domainId, slug])
+  @@index([domainId, orderIndex])
+}
+
+model ProgrammingLanguage {
+  id             String                    @id @default(cuid())
+  slug           String                    @unique
+  name           String
+  family         String
+  typingSystem   String
+  executionModel String
+  aliases        String[]                  @default([])
+  lifecycle      TechnologyLifecycleStatus @default(ACTIVE)
+  orderIndex     Int                       @default(0)
+  domainLinks    DomainLanguage[]
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  @@index([family])
+  @@index([lifecycle])
+}
+
+model Technology {
+  id               String                    @id @default(cuid())
+  slug             String                    @unique
+  name             String
+  category         TechnologyCategory        @default(FRAMEWORK)
+  groupSlug        String                    @default("core")
+  groupNameEn      String                    @default("Core Technologies")
+  groupNameFa      String                    @default("فناوری‌های اصلی")
+  aliases          String[]                  @default([])
+  relatedSlugs     String[]                  @default([])
+  lifecycle        TechnologyLifecycleStatus @default(ACTIVE)
+  replacementSlug  String?
+  domainLinks      DomainTechnology[]
+  topicLinks       TopicTechnology[]
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@index([category])
+  @@index([lifecycle])
+  @@index([groupSlug])
+}
+
+model DomainTechnology {
+  id                 String     @id @default(cuid())
+  domainId           String
+  domain             Domain     @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  technologyId       String
+  technology         Technology @relation(fields: [technologyId], references: [id], onDelete: Cascade)
+  specializationSlug String?
+  isPrimary          Boolean    @default(false)
+  isDefault          Boolean    @default(false)
+  orderIndex         Int        @default(0)
+
+  @@unique([domainId, technologyId])
+  @@index([domainId, orderIndex])
+  @@index([technologyId])
+}
+
+model DomainLanguage {
+  id         String              @id @default(cuid())
+  domainId   String
+  domain     Domain              @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  languageId String
+  language   ProgrammingLanguage @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  isPrimary  Boolean             @default(false)
+  orderIndex Int                 @default(0)
+
+  @@unique([domainId, languageId])
+  @@index([domainId, orderIndex])
+  @@index([languageId])
+}
+
+model InterviewTopic {
+  id               String            @id @default(cuid())
+  domainId         String
+  domain           Domain            @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  specializationId String?
+  specialization   Specialization?   @relation(fields: [specializationId], references: [id], onDelete: SetNull)
+  slug             String
+  nameEn           String
+  nameFa           String
+  difficultyMin    SeniorityLevel    @default(INTERN)
+  difficultyMax    SeniorityLevel    @default(DISTINGUISHED)
+  topicTechs       TopicTechnology[]
+  topicSkills      TopicSkill[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([domainId, slug])
+  @@index([domainId])
+  @@index([specializationId])
+}
+
+model InterviewSkill {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  nameEn      String
+  nameFa      String
+  category    String       @default("engineering")
+  topicSkills TopicSkill[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model TopicTechnology {
+  id           String         @id @default(cuid())
+  topicId      String
+  topic        InterviewTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  technologyId String
+  technology   Technology     @relation(fields: [technologyId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, technologyId])
+}
+
+model TopicSkill {
+  id      String         @id @default(cuid())
+  topicId String
+  topic   InterviewTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  skillId String
+  skill   InterviewSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, skillId])
 }

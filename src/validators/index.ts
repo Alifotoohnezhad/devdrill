@@ -3,6 +3,7 @@ import { ENGINEERING_DOMAINS } from "@/config/domains";
 import {
   ERROR_CODES,
   MAX_QUESTION_COUNT,
+  MAX_SELECTED_SKILLS,
   MIN_QUESTION_COUNT,
 } from "@/constants";
 import type { DomainId } from "@/types";
@@ -15,10 +16,14 @@ const domainIds = ENGINEERING_DOMAINS.map((d) => d.id) as [
 export const domainIdSchema = z.enum(domainIds);
 
 export const seniorityLevelSchema = z.enum([
+  "INTERN",
   "JUNIOR",
   "MID_LEVEL",
   "SENIOR",
+  "LEAD",
   "STAFF",
+  "PRINCIPAL",
+  "DISTINGUISHED",
 ]);
 
 export const interviewModeSchema = z.enum([
@@ -101,7 +106,23 @@ export const changePasswordSchema = z
 export const createInterviewSchema = z
   .object({
     domain: domainIdSchema,
-    techStack: z.array(z.string().trim().min(1).max(50)).min(1).max(15),
+    secondaryDomains: z.array(domainIdSchema).max(12).optional().default([]),
+    selectedSpecializationSlug: z.string().trim().max(80).optional().nullable(),
+    selectedLanguages: z
+      .array(z.string().trim().min(1).max(40))
+      .max(20)
+      .optional()
+      .default([]),
+    selectedSkillsByDomain: z
+      .record(
+        z.string().trim().min(1).max(40),
+        z.array(z.string().trim().min(1).max(80)).min(1).max(MAX_SELECTED_SKILLS),
+      )
+      .optional(),
+    techStack: z
+      .array(z.string().trim().min(1).max(80))
+      .min(1)
+      .max(MAX_SELECTED_SKILLS),
     targetLevel: seniorityLevelSchema.default("MID_LEVEL"),
     mode: interviewModeSchema.default("STANDARD"),
     questionCount: z.coerce
@@ -149,13 +170,14 @@ export const paginationQuerySchema = z.object({
 
 // Structured AI output validation schemas
 export const aiGeneratedQuestionSchema = z.object({
-  questionText: z.string().min(10).max(2000),
+  questionText: z.string().min(10).max(2200),
   questionType: z
     .enum(["TECHNICAL", "SYSTEM_DESIGN", "CODING", "DEBUGGING", "BEHAVIORAL"])
     .default("TECHNICAL"),
   difficulty: seniorityLevelSchema,
+  domainId: z.string().min(2).max(40).optional(),
   topic: z.string().min(2).max(120),
-  expectedConcepts: z.array(z.string().min(2).max(120)).min(1).max(8),
+  expectedConcepts: z.array(z.string().min(2).max(140)).min(1).max(8),
 });
 
 export const aiQuestionSetSchema = z.object({
@@ -175,18 +197,18 @@ export const aiHintSchema = z.object({
 });
 
 export const aiResumeAnalysisSchema = z.object({
-  detectedSkills: z.array(z.string().min(1).max(60)).max(40),
+  detectedSkills: z.array(z.string().min(1).max(80)).max(50),
   detectedProjects: z
     .array(
       z.object({
-        name: z.string().min(1).max(120),
-        summary: z.string().min(1).max(400),
-        technologies: z.array(z.string().min(1).max(50)).max(12),
+        name: z.string().min(1).max(140),
+        summary: z.string().min(1).max(500),
+        technologies: z.array(z.string().min(1).max(60)).max(15),
       }),
     )
-    .max(12),
+    .max(15),
   atsScore: z.number().int().min(0).max(100),
-  atsSuggestions: z.array(z.string().min(4).max(300)).min(1).max(10),
+  atsSuggestions: z.array(z.string().min(4).max(350)).min(1).max(10),
   atsBreakdown: z.object({
     technicalSkills: z.number().int().min(0).max(100),
     projectEvidence: z.number().int().min(0).max(100),
@@ -198,6 +220,7 @@ export const aiResumeAnalysisSchema = z.object({
 
 export const aiQuestionEvaluationSchema = z.object({
   questionIndex: z.number().int().min(0),
+  domainId: z.string().min(2).max(40).optional(),
   topic: z.string().min(2).max(120),
   score: z.number().int().min(0).max(10),
   technicalCorrectness: z.number().int().min(0).max(10),
@@ -239,7 +262,9 @@ export function resolveValidationErrorCode(error: z.ZodError): string {
   const firstMsg = error.issues[0]?.message;
   if (
     firstMsg &&
-    Object.values(ERROR_CODES).includes(firstMsg as (typeof ERROR_CODES)[keyof typeof ERROR_CODES])
+    Object.values(ERROR_CODES).includes(
+      firstMsg as (typeof ERROR_CODES)[keyof typeof ERROR_CODES],
+    )
   ) {
     return firstMsg;
   }

@@ -15,8 +15,8 @@ import {
   Target,
   Zap,
 } from "lucide-react";
-import { ENGINEERING_DOMAINS } from "@/config/domains";
-import { SENIORITY_ORDER, SENIORITY_META } from "@/constants";
+import { FEATURED_LANDING_DOMAINS } from "@/config/domains";
+import { CORE_SENIORITY_LADDER, SENIORITY_META } from "@/constants";
 import { useApp } from "@/components/providers/app-providers";
 import { MarketingNavbar } from "@/components/layout/marketing-navbar";
 import { MarketingFooter } from "@/components/layout/marketing-footer";
@@ -55,8 +55,8 @@ export function LandingView({
   const [showPreviewCode, setShowPreviewCode] = useState(true);
 
   const selectedDomain =
-    ENGINEERING_DOMAINS.find((d) => d.id === selectedDomainId) ??
-    ENGINEERING_DOMAINS[2];
+    FEATURED_LANDING_DOMAINS.find((d) => d.id === selectedDomainId) ??
+    FEATURED_LANDING_DOMAINS[2];
 
   const ArrowIcon = dir === "rtl" ? ArrowLeft : ArrowRight;
   const featureIcons = [Layers, Award, FileText, Target];
@@ -251,7 +251,7 @@ export function LandingView({
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {ENGINEERING_DOMAINS.map((domain) => {
+            {FEATURED_LANDING_DOMAINS.map((domain) => {
               const isSelected = domain.id === selectedDomain.id;
               return (
                 <button
@@ -307,6 +307,10 @@ export function LandingView({
               </Button>
             </Link>
           </Card>
+
+          <p className="mt-4 text-center text-xs text-muted">
+            {dict.landing.moreDomainsNote}
+          </p>
         </section>
 
         {/* Sample Evaluation Report Preview */}
@@ -341,7 +345,7 @@ export function LandingView({
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {SENIORITY_ORDER.map((tier) => {
+                  {CORE_SENIORITY_LADDER.map((tier) => {
                     const active = tier === "MID_LEVEL";
                     return (
                       <div

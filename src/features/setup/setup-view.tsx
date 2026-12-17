@@ -1,33 +1,29 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
   Briefcase,
-  Check,
   CheckCircle2,
   FileText,
   Info,
-  Lock,
   Sparkles,
   Trash2,
   UploadCloud,
 } from "lucide-react";
+import { getDomainById, isDomainId } from "@/config/domains";
 import {
-  ENGINEERING_DOMAINS,
-  getDomainById,
-  isDomainId,
-} from "@/config/domains";
+  computeMultiDomainWeights,
+  getTaxonomyCatalog,
+} from "@/config/taxonomy";
 import {
-  ALLOWED_QUESTION_COUNTS,
   MAX_GUEST_QUESTION_COUNT,
   MAX_QUESTION_COUNT,
   MIN_QUESTION_COUNT,
   SENIORITY_META,
-  SENIORITY_ORDER,
 } from "@/constants";
 import { useApp } from "@/components/providers/app-providers";
 import { Badge } from "@/components/ui/badge";
@@ -39,13 +35,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { SegmentedTabs } from "@/components/ui/tabs";
+import { ExperienceLevelSelector } from "@/features/setup/experience-level-selector";
+import { QuestionCountSelector } from "@/features/setup/question-count-selector";
+import { SelectedSkillsSummary } from "@/features/setup/selected-skills-summary";
+import {
+  SkillStudioModal,
+  type SkillSelectionMap,
+} from "@/features/setup/skill-studio-modal";
 import { formatLocalizedNumber } from "@/lib/i18n";
 import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
 import type {
   DomainId,
   InterviewMode,
-  Locale,
   ResumeProcessingStatus,
   SeniorityLevel,
 } from "@/types";
@@ -63,6 +64,34 @@ export interface ResumeSummaryItem {
   createdAt: string;
 }
 
+function buildDefaultSelectionForDomain(domainId: DomainId): SkillSelectionMap {
+  const catalog = getTaxonomyCatalog();
+  const domain = catalog.domains.find((d) => d.id === domainId);
+  if (!domain) return {};
+
+  const map: SkillSelectionMap = {};
+  const defaultLower = new Set(domain.defaultStacks.map((s) => s.toLowerCase()));
+
+  for (const group of domain.groups) {
+    for (const item of group.items) {
+      if (defaultLower.has(item.name.toLowerCase())) {
+        map[item.slug] = domainId;
+      }
+    }
+  }
+
+  // Ensure at least 3 skills are selected from the domain if defaults didn't match exact names
+  if (Object.keys(map).length === 0) {
+    for (const group of domain.groups) {
+      for (const item of group.items) {
+        if (Object.keys(map).length >= 4) break;
+        map[item.slug] = domainId;
+      }
+    }
+  }
+  return map;
+}
+
 export function SetupView({
   initialResumes,
   isAuthenticated,
@@ -75,25 +104,27 @@ export function SetupView({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale, dir, dict, toast } = useApp();
+  const catalog = useMemo(() => getTaxonomyCatalog(), []);
 
   const urlDomain = searchParams.get("domain");
   const isGuestDemo = !isAuthenticated || searchParams.get("demo") === "1";
 
   const initialDomainId: DomainId =
     urlDomain && isDomainId(urlDomain) ? urlDomain : defaultDomain;
-  const initialDomainObj = getDomainById(initialDomainId);
 
   const firstReadyResume =
     initialResumes.find((r) => r.processingStatus === "COMPLETED") ?? null;
 
   const [mode, setMode] = useState<InterviewMode>("STANDARD");
-  const [domainId, setDomainId] = useState<DomainId>(initialDomainObj.id);
-  const [selectedStacks, setSelectedStacks] = useState<string[]>(
-    initialDomainObj.defaultStacks,
+  const [selectedSkills, setSelectedSkills] = useState<SkillSelectionMap>(() =>
+    buildDefaultSelectionForDomain(initialDomainId),
+  );
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioFocusDomain, setStudioFocusDomain] = useState<DomainId | null>(
+    initialDomainId,
   );
   const [targetLevel, setTargetLevel] = useState<SeniorityLevel>("MID_LEVEL");
   const [questionCount, setQuestionCount] = useState<number>(5);
-  const [interviewLang, setInterviewLang] = useState<Locale>(locale);
   const [resumes, setResumes] = useState<ResumeSummaryItem[]>(initialResumes);
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(
     firstReadyResume?.id ?? null,
@@ -103,7 +134,47 @@ export function SetupView({
   const [launching, setLaunching] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const activeDomain = getDomainById(domainId);
+
+  // Derive grouped domain -> skill names & weights cleanly from canonical selection map
+  const {
+    primaryDomainId,
+    secondaryDomains,
+    selectedSkillsByDomain,
+    flatTechStack,
+    domainWeights,
+  } = useMemo(() => {
+    const byDomain: Record<string, string[]> = {};
+    const names: string[] = [];
+
+    for (const [slug, domId] of Object.entries(selectedSkills)) {
+      const skill = catalog.skillsBySlug[slug];
+      if (!skill) continue;
+      if (!byDomain[domId]) byDomain[domId] = [];
+      byDomain[domId].push(skill.name);
+      names.push(skill.name);
+    }
+
+    const orderedDomains = Object.entries(byDomain).sort(
+      (a, b) => b[1].length - a[1].length,
+    );
+    const primary: DomainId =
+      (orderedDomains[0]?.[0] as DomainId | undefined) ?? initialDomainId;
+    const secondary = orderedDomains
+      .slice(1)
+      .map(([domId]) => domId as DomainId);
+
+    const weights = computeMultiDomainWeights(byDomain, questionCount);
+
+    return {
+      primaryDomainId: primary,
+      secondaryDomains: secondary,
+      selectedSkillsByDomain: byDomain,
+      flatTechStack: names,
+      domainWeights: weights,
+    };
+  }, [selectedSkills, catalog.skillsBySlug, initialDomainId, questionCount]);
+
+  const activeDomain = getDomainById(primaryDomainId);
   const activeResume = resumes.find((r) => r.id === selectedResumeId) ?? null;
   const hasReadyResume = Boolean(
     activeResume && activeResume.processingStatus === "COMPLETED",
@@ -116,17 +187,13 @@ export function SetupView({
   function handleSelectMode(nextMode: InterviewMode) {
     setMode(nextMode);
     setFormErrorCode(null);
-    // When switching to STANDARD, clear any invalid/failed resume selection so it never leaks
-    if (nextMode === "STANDARD" && activeResume && activeResume.processingStatus !== "COMPLETED") {
+    if (
+      nextMode === "STANDARD" &&
+      activeResume &&
+      activeResume.processingStatus !== "COMPLETED"
+    ) {
       setSelectedResumeId(null);
     }
-  }
-
-  function handleSelectDomain(nextId: DomainId) {
-    setDomainId(nextId);
-    const domain = getDomainById(nextId);
-    setSelectedStacks(domain.defaultStacks);
-    setFormErrorCode(null);
   }
 
   function handleQuestionCountChange(nextCount: number) {
@@ -138,14 +205,13 @@ export function SetupView({
     setFormErrorCode(null);
   }
 
-  function toggleStack(tech: string) {
-    setSelectedStacks((prev) => {
-      if (prev.includes(tech)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((item) => item !== tech);
+  function handleRemoveDomain(domId: DomainId) {
+    setSelectedSkills((prev) => {
+      const next: SkillSelectionMap = {};
+      for (const [slug, d] of Object.entries(prev)) {
+        if (d !== domId) next[slug] = d;
       }
-      if (prev.length >= 10) return prev;
-      return [...prev, tech];
+      return next;
     });
   }
 
@@ -164,8 +230,8 @@ export function SetupView({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("domain", domainId);
-      formData.append("locale", interviewLang);
+      formData.append("domain", primaryDomainId);
+      formData.append("locale", locale);
 
       const res = await fetch("/api/resume", {
         method: "POST",
@@ -229,6 +295,12 @@ export function SetupView({
   async function handleLaunchInterview() {
     setFormErrorCode(null);
 
+    if (flatTechStack.length === 0) {
+      setFormErrorCode("VALIDATION_ERROR");
+      toast({ title: dict.setup.skillStudio.emptyValidation, variant: "warning" });
+      return;
+    }
+
     if (
       questionCount < MIN_QUESTION_COUNT ||
       questionCount > maxAllowedQuestions
@@ -276,13 +348,16 @@ export function SetupView({
           "X-Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
-          domain: domainId,
-          techStack: selectedStacks,
+          domain: primaryDomainId,
+          secondaryDomains,
+          selectedSkillsByDomain,
+          techStack: flatTechStack,
           targetLevel,
           mode,
           questionCount,
           resumeId: effectiveResumeId,
-          language: interviewLang,
+          // Interview language automatically follows active Settings / UI language
+          language: locale,
           guestDemo: isGuestDemo,
         }),
       });
@@ -318,6 +393,7 @@ export function SetupView({
 
   const isResumeBasedBlocked =
     mode === "RESUME_BASED" && (!isAuthenticated || !hasReadyResume);
+  const isLaunchDisabled = isResumeBasedBlocked || flatTechStack.length === 0;
 
   return (
     <div className="space-y-6">
@@ -350,7 +426,7 @@ export function SetupView({
                   onClick={() => handleSelectMode("STANDARD")}
                   aria-pressed={mode === "STANDARD"}
                   className={cn(
-                    "rounded-2xl border p-4 text-start transition-all cursor-pointer space-y-2",
+                    "cursor-pointer space-y-2 rounded-2xl border p-4 text-start transition-all",
                     mode === "STANDARD"
                       ? "border-brand bg-brand-soft/50 shadow-xs"
                       : "border-border-subtle bg-canvas hover:border-border-strong",
@@ -375,7 +451,7 @@ export function SetupView({
                   onClick={() => handleSelectMode("RESUME_BASED")}
                   aria-pressed={mode === "RESUME_BASED"}
                   className={cn(
-                    "rounded-2xl border p-4 text-start transition-all cursor-pointer space-y-2",
+                    "cursor-pointer space-y-2 rounded-2xl border p-4 text-start transition-all",
                     mode === "RESUME_BASED"
                       ? "border-brand bg-brand-soft/50 shadow-xs"
                       : "border-border-subtle bg-canvas hover:border-border-strong",
@@ -400,176 +476,31 @@ export function SetupView({
             </CardContent>
           </Card>
 
-          {/* 2. All 9 Engineering Fields */}
-          <Card>
-            <CardHeader>
-              <CardTitle>{dict.setup.step1}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {ENGINEERING_DOMAINS.map((domain) => {
-                  const active = domain.id === domainId;
-                  return (
-                    <button
-                      key={domain.id}
-                      type="button"
-                      onClick={() => handleSelectDomain(domain.id)}
-                      className={cn(
-                        "rounded-xl border p-3.5 text-start transition-all cursor-pointer",
-                        active
-                          ? "border-brand bg-brand-soft/60 shadow-xs"
-                          : "border-border-subtle bg-canvas hover:border-border-strong",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-foreground">
-                          {domain.shortName[locale]}
-                        </span>
-                        {active ? (
-                          <Check className="h-3.5 w-3.5 text-brand shrink-0" />
-                        ) : null}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-muted">
-                        {domain.description[locale]}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+          {/* 2. C+ Compact Selected Domains & Skills Summary (Opens 2-Pane Skill Studio) */}
+          <SelectedSkillsSummary
+            selectedSkills={selectedSkills}
+            onOpenStudio={(focusDom) => {
+              setStudioFocusDomain(focusDom ?? primaryDomainId);
+              setStudioOpen(true);
+            }}
+            onRemoveDomain={handleRemoveDomain}
+          />
 
-          {/* 3. Dynamic Tech Stack */}
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {dict.setup.step2} ({activeDomain.shortName[locale]})
-              </CardTitle>
-              <CardDescription>
-                {activeDomain.interviewerPersona[locale]}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {activeDomain.stacks.map((tech) => {
-                  const active = selectedStacks.includes(tech);
-                  return (
-                    <button
-                      key={tech}
-                      type="button"
-                      onClick={() => toggleStack(tech)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                        active
-                          ? "border-brand bg-brand-soft text-brand-soft-foreground"
-                          : "border-border-subtle bg-canvas text-muted hover:text-foreground",
-                      )}
-                    >
-                      {active ? <Check className="h-3 w-3" /> : null}
-                      <span>{tech}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+          {/* 3. Clean 8-Level Experience Selector */}
+          <ExperienceLevelSelector
+            value={targetLevel}
+            onChange={setTargetLevel}
+          />
 
-          {/* 4. Target Level, Question Count & Interview Language */}
-          <Card>
-            <CardHeader>
-              <CardTitle>{dict.setup.step3}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <SegmentedTabs
-                value={targetLevel}
-                onChange={setTargetLevel}
-                options={SENIORITY_ORDER.map((lvl) => ({
-                  value: lvl,
-                  label: SENIORITY_META[lvl].shortLabel[locale],
-                }))}
-              />
-
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                {/* Interactive Question Count Selection (Preset buttons + slider) */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                    <span>{dict.setup.questionCountLabel}</span>
-                    <Badge variant="emerald" data-testid="question-count-badge">
-                      {formatLocalizedNumber(questionCount, locale)}
-                    </Badge>
-                  </div>
-
-                  <div
-                    className="grid grid-cols-4 gap-2"
-                    role="radiogroup"
-                    aria-label={dict.setup.questionCountLabel}
-                  >
-                    {ALLOWED_QUESTION_COUNTS.map((count) => {
-                      const locked = isGuestDemo && count > MAX_GUEST_QUESTION_COUNT;
-                      const active = questionCount === count;
-                      return (
-                        <button
-                          key={count}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={locked}
-                          onClick={() => handleQuestionCountChange(count)}
-                          className={cn(
-                            "flex h-10 items-center justify-center gap-1 rounded-xl border text-xs font-bold transition-all",
-                            locked
-                              ? "border-border-subtle bg-surface-alt/50 text-muted/50 cursor-not-allowed"
-                              : active
-                                ? "border-brand bg-brand-soft text-brand-soft-foreground cursor-pointer"
-                                : "border-border-subtle bg-canvas text-foreground hover:border-border-strong cursor-pointer",
-                          )}
-                        >
-                          <span>{formatLocalizedNumber(count, locale)}</span>
-                          {locked ? <Lock className="h-3 w-3" /> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <input
-                    type="range"
-                    aria-label={dict.setup.questionCountLabel}
-                    min={MIN_QUESTION_COUNT}
-                    max={maxAllowedQuestions}
-                    step={1}
-                    value={questionCount}
-                    onChange={(e) =>
-                      handleQuestionCountChange(Number(e.target.value))
-                    }
-                    className="w-full accent-brand cursor-pointer"
-                  />
-
-                  <p className="text-[11px] text-muted">
-                    {isGuestDemo
-                      ? dict.setup.guestQuestionHint
-                      : dict.setup.questionCountHint}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <span className="block text-xs font-semibold text-foreground">
-                    {dict.setup.languageLabel}
-                  </span>
-                  <SegmentedTabs
-                    value={interviewLang}
-                    onChange={setInterviewLang}
-                    options={[
-                      { value: "en", label: "English" },
-                      { value: "fa", label: "فارسی" },
-                    ]}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* 4. Clean Question Count Selector (duration badge in header only) */}
+          <QuestionCountSelector
+            value={questionCount}
+            isGuestDemo={isGuestDemo}
+            onChange={handleQuestionCountChange}
+          />
         </div>
 
-        {/* Right Column: Resume Card + Summary */}
+        {/* Right Column: Resume Card (Preserved) + Session Summary */}
         <div className="space-y-6 lg:col-span-4">
           <Card
             className={cn(
@@ -608,13 +539,17 @@ export function SetupView({
                 type="button"
                 disabled={uploading || !isAuthenticated}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand/50 bg-surface-alt/60 p-5 text-center transition-colors hover:bg-brand-soft/30 disabled:opacity-50 cursor-pointer"
+                className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand/50 bg-surface-alt/60 p-5 text-center transition-colors hover:bg-brand-soft/30 disabled:opacity-50"
               >
                 <UploadCloud className="h-6 w-6 text-brand" />
                 <span className="text-xs font-semibold text-foreground">
                   {uploading ? dict.setup.resumeUploading : dict.setup.resumeDrop}
                 </span>
               </button>
+
+              <p className="text-[11px] leading-relaxed text-muted">
+                {dict.setup.resumeBilingualNote}
+              </p>
 
               {!isAuthenticated ? (
                 <p className="text-xs text-warn-text">
@@ -646,7 +581,7 @@ export function SetupView({
                               setSelectedResumeId(selected ? null : r.id);
                               setFormErrorCode(null);
                             }}
-                            className="min-w-0 flex-1 text-start cursor-pointer"
+                            className="min-w-0 flex-1 cursor-pointer text-start"
                           >
                             <p className="truncate text-xs font-bold text-foreground">
                               {r.originalFileName}
@@ -679,7 +614,7 @@ export function SetupView({
                           <button
                             type="button"
                             onClick={() => handleDeleteResume(r.id)}
-                            className="rounded-lg p-1.5 text-muted hover:bg-danger-bg hover:text-danger-text cursor-pointer"
+                            className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-danger-bg hover:text-danger-text"
                             aria-label={dict.setup.resumeDelete}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -694,11 +629,11 @@ export function SetupView({
               )}
 
               {activeResume && activeResume.atsSuggestions.length > 0 ? (
-                <div className="rounded-xl border border-border-subtle bg-canvas p-3 space-y-1.5">
+                <div className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas p-3">
                   <p className="text-[11px] font-bold text-foreground">
                     {dict.setup.atsSuggestions}
                   </p>
-                  <ul className="list-disc ps-4 space-y-1 text-[11px] text-muted">
+                  <ul className="list-disc space-y-1 ps-4 text-[11px] text-muted">
                     {activeResume.atsSuggestions.slice(0, 3).map((tip) => (
                       <li key={tip}>{tip}</li>
                     ))}
@@ -713,7 +648,7 @@ export function SetupView({
             </CardContent>
           </Card>
 
-          {/* Session Summary & Launch CTA */}
+          {/* Session Summary & Multi-Domain Blueprint */}
           <Card className="border-brand/30">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -723,45 +658,90 @@ export function SetupView({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-muted">{dict.setup.modeLabel}</span>
                   <span className="font-bold text-foreground">
                     {dict.setup.modes[mode]}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">{dict.dashboard.history.domain}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">
+                    {dict.dashboard.history.domain}
+                  </span>
                   <span className="font-bold text-foreground">
-                    {activeDomain.shortName[locale]}
+                    {secondaryDomains.length > 0
+                      ? `${activeDomain.shortName[locale]} (+${formatLocalizedNumber(secondaryDomains.length, locale)})`
+                      : activeDomain.shortName[locale]}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">{dict.dashboard.history.level}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">
+                    {dict.dashboard.history.level}
+                  </span>
                   <span className="font-bold text-foreground">
                     {SENIORITY_META[targetLevel].shortLabel[locale]}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">{dict.setup.questionCountLabel}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">
+                    {dict.setup.questionCountLabel}
+                  </span>
                   <span className="font-bold text-foreground">
                     {formatLocalizedNumber(questionCount, locale)}
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-border-subtle bg-canvas p-3 space-y-1.5">
-                <p className="text-[11px] font-bold text-foreground">
-                  {dict.setup.evaluationFocus}
-                </p>
-                <ul className="space-y-1 text-[11px] text-muted">
-                  {activeDomain.evaluationFocus[locale].map((focus) => (
-                    <li key={focus} className="flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-brand shrink-0" />
-                      <span>{focus}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {/* Multi-domain question weighting breakdown */}
+              {domainWeights.length > 1 ? (
+                <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas p-3">
+                  <p className="text-[11px] font-bold text-foreground">
+                    {dict.setup.domainShareLabel}
+                  </p>
+                  <div className="space-y-2">
+                    {domainWeights.map((w) => {
+                      const d = getDomainById(w.domainId);
+                      return (
+                        <div key={w.domainId} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="truncate font-semibold text-secondary">
+                              {d.shortName[locale]}
+                            </span>
+                            <span className="shrink-0 font-bold text-brand">
+                              {formatLocalizedNumber(w.weightPercent, locale)}% (
+                              {formatLocalizedNumber(
+                                w.allocatedQuestions,
+                                locale,
+                              )}{" "}
+                              {dict.setup.questionsShortUnit})
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
+                            <div
+                              className="h-full rounded-full bg-brand transition-all"
+                              style={{ width: `${w.weightPercent}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas p-3">
+                  <p className="text-[11px] font-bold text-foreground">
+                    {dict.setup.evaluationFocus}
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-muted">
+                    {activeDomain.evaluationFocus[locale].map((focus) => (
+                      <li key={focus} className="flex items-center gap-1.5">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                        <span>{focus}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {isResumeBasedBlocked ? (
                 <div className="flex items-start gap-2 rounded-xl border border-warn-text/40 bg-warn-bg/40 p-3 text-xs text-warn-text">
@@ -787,7 +767,7 @@ export function SetupView({
               <Button
                 size="lg"
                 loading={launching}
-                disabled={isResumeBasedBlocked}
+                disabled={isLaunchDisabled}
                 onClick={handleLaunchInterview}
                 className="w-full"
               >
@@ -796,14 +776,23 @@ export function SetupView({
                 </span>
                 {!launching ? <ArrowIcon className="h-4 w-4" /> : null}
               </Button>
-
-              <p className="text-[11px] leading-relaxed text-muted">
-                {dict.common.privacyNotice}
-              </p>
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {/* Reusable C+ 2-Pane Skill Studio Modal */}
+      <SkillStudioModal
+        open={studioOpen}
+        initialFocusDomainId={studioFocusDomain}
+        selectedSkills={selectedSkills}
+        onClose={() => setStudioOpen(false)}
+        onConfirm={(nextSelection) => {
+          setSelectedSkills(nextSelection);
+          setStudioOpen(false);
+          setFormErrorCode(null);
+        }}
+      />
     </div>
   );
 }

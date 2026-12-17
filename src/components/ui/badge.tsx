@@ -51,7 +51,10 @@ export function SeniorityBadge({
   className?: string;
 }) {
   const variant: BadgeVariant =
-    level === "STAFF"
+    level === "LEAD" ||
+    level === "STAFF" ||
+    level === "PRINCIPAL" ||
+    level === "DISTINGUISHED"
       ? "warn"
       : level === "SENIOR" || level === "MID_LEVEL"
         ? "emerald"

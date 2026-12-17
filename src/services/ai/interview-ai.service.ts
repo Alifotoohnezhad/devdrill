@@ -10,6 +10,8 @@ import {
   buildHintPrompt,
   buildQuestionGenerationPrompt,
   buildResumeATSPrompt,
+  type DomainWeightDirective,
+  type ResumePromptHighlights,
 } from "@/lib/ai/prompts";
 import {
   generateStructuredAI,
@@ -27,6 +29,8 @@ export async function runInterviewQuestionGeneration(params: {
   actor: RequestActor;
   requestId: string;
   domain: DomainId;
+  secondaryDomains?: DomainId[];
+  domainWeights?: DomainWeightDirective[];
   techStack: string[];
   targetLevel: SeniorityLevel;
   mode: InterviewMode;
@@ -34,6 +38,7 @@ export async function runInterviewQuestionGeneration(params: {
   locale: Locale;
   focusTopics?: string[];
   wrappedResumeData?: string;
+  resumeHighlights?: ResumePromptHighlights;
 }) {
   const provider = getPrimaryProviderOrThrow();
   const operation =
@@ -52,6 +57,8 @@ export async function runInterviewQuestionGeneration(params: {
   try {
     const { system, prompt } = buildQuestionGenerationPrompt({
       domain: params.domain,
+      secondaryDomains: params.secondaryDomains,
+      domainWeights: params.domainWeights,
       techStack: params.techStack,
       targetLevel: params.targetLevel,
       mode: params.mode,
@@ -59,6 +66,7 @@ export async function runInterviewQuestionGeneration(params: {
       locale: params.locale,
       focusTopics: params.focusTopics,
       wrappedResumeData: params.wrappedResumeData,
+      resumeHighlights: params.resumeHighlights,
     });
 
     const result = await generateStructuredAI({
@@ -147,6 +155,7 @@ export async function runResumeATSAnalysis(params: {
   requestId: string;
   targetDomain: DomainId;
   locale: Locale;
+  resumeLanguageProfile?: "persian" | "english" | "bilingual";
   wrappedResumeData: string;
 }) {
   const provider = getPrimaryProviderOrThrow();
@@ -162,6 +171,7 @@ export async function runResumeATSAnalysis(params: {
     const { system, prompt } = buildResumeATSPrompt({
       targetDomain: params.targetDomain,
       locale: params.locale,
+      resumeLanguageProfile: params.resumeLanguageProfile,
       wrappedResumeData: params.wrappedResumeData,
     });
 
@@ -194,6 +204,7 @@ export async function runInterviewEvaluationAI(params: {
   actor: RequestActor;
   requestId: string;
   domain: DomainId;
+  secondaryDomains?: DomainId[];
   techStack: string[];
   targetLevel: SeniorityLevel;
   locale: Locale;
@@ -213,6 +224,7 @@ export async function runInterviewEvaluationAI(params: {
   try {
     const { system, prompt } = buildEvaluationPrompt({
       domain: params.domain,
+      secondaryDomains: params.secondaryDomains,
       techStack: params.techStack,
       targetLevel: params.targetLevel,
       locale: params.locale,

@@ -1,447 +1,54 @@
-import type { DomainId, EngineeringDomain } from "@/types";
+import {
+  TAXONOMY_DOMAINS,
+  TAXONOMY_TECHNOLOGIES,
+} from "@/config/taxonomy";
+import type { DomainId, DomainRubricConfig, EngineeringDomain } from "@/types";
 
-export const ENGINEERING_DOMAINS: EngineeringDomain[] = [
-  {
-    id: "frontend",
-    name: { en: "Frontend Engineering", fa: "مهندسی فرانت‌اند" },
-    shortName: { en: "Frontend", fa: "فرانت‌اند" },
-    description: {
-      en: "User interfaces, state management, performance, and accessibility.",
-      fa: "طراحی رابط کاربری، مدیریت وضعیت برنامه، سرعت رندر و دسترس‌پذیری.",
-    },
-    stacks: [
-      "HTML5",
-      "CSS3",
-      "JavaScript (ES6+)",
-      "TypeScript",
-      "React",
-      "Next.js",
-      "Vue.js",
-      "Nuxt",
-      "Angular",
-      "Svelte",
-      "Tailwind CSS",
-      "Sass / SCSS",
-      "Redux Toolkit",
-      "Zustand",
-      "TanStack Query",
-      "GraphQL",
-      "Vite / Webpack",
-      "Web Performance",
-      "Accessibility (a11y)",
-    ],
-    defaultStacks: ["HTML5", "CSS3", "JavaScript (ES6+)", "React", "Next.js", "TypeScript"],
-    interviewerPersona: {
-      en: "Senior Frontend Interviewer focusing on practical component design, UI performance, and user experience.",
-      fa: "مصاحبه‌گر ارشد فرانت‌اند با تمرکز بر ساختار کامپوننت‌ها، کارایی صفحه و تجربه کاربری.",
-    },
-    evaluationFocus: {
-      en: [
-        "Component architecture & state flow",
-        "Handling async requests cleanly",
-        "Accessibility & keyboard usability",
-        "Page speed & rendering performance",
-      ],
-      fa: [
-        "معماری کامپوننت‌ها و مدیریت وضعیت",
-        "مدیریت صحیح درخواست‌های غیرهمزمان",
-        "دسترس‌پذیری و تجربه کاربری",
-        "سرعت صفحه و بهینه‌سازی رندر",
-      ],
-    },
-  },
-  {
-    id: "backend",
-    name: { en: "Backend Engineering", fa: "مهندسی بک‌اند" },
-    shortName: { en: "Backend", fa: "بک‌اند" },
-    description: {
-      en: "APIs, databases, caching, background jobs, and scalability.",
-      fa: "طراحی API، پایگاه داده، کشینگ، پردازش‌های پس‌زمینه و مقیاس‌پذیری.",
-    },
-    stacks: [
-      "Node.js",
-      "Express.js",
-      "NestJS",
-      "TypeScript",
-      "Python",
-      "Django",
-      "FastAPI",
-      "Go",
-      "Java",
-      "Spring Boot",
-      "C# / .NET",
-      "PHP / Laravel",
-      "PostgreSQL",
-      "MySQL",
-      "MongoDB",
-      "Redis",
-      "REST API",
-      "GraphQL",
-      "gRPC",
-      "Kafka / RabbitMQ",
-      "Microservices",
-      "System Design",
-    ],
-    defaultStacks: ["Node.js", "Express.js", "PostgreSQL", "Redis", "REST API"],
-    interviewerPersona: {
-      en: "Senior Backend Interviewer focusing on reliable APIs, data modeling, and system reliability.",
-      fa: "مصاحبه‌گر ارشد بک‌اند با تمرکز بر طراحی API پایدار، مدل‌سازی داده و مقیاس‌پذیری.",
-    },
-    evaluationFocus: {
-      en: [
-        "Data modeling & query efficiency",
-        "Reliability & concurrent requests",
-        "Caching & performance trade-offs",
-        "Clear API design & error handling",
-      ],
-      fa: [
-        "مدل‌سازی داده و کارایی کوئری‌ها",
-        "پایداری و مدیریت درخواست‌های هم‌زمان",
-        "تصمیم‌گیری درست در کشینگ و سرعت",
-        "طراحی شفاف API و مدیریت خطا",
-      ],
-    },
-  },
-  {
-    id: "fullstack",
-    name: { en: "Full-Stack Engineering", fa: "مهندسی فول‌استک" },
-    shortName: { en: "Full-Stack", fa: "فول‌استک" },
-    description: {
-      en: "End-to-end web development across interface, server APIs, and databases.",
-      fa: "توسعه کامل وب از رابط کاربری تا API سرور، پایگاه داده و امنیت.",
-    },
-    stacks: [
-      "HTML5 & CSS3",
-      "JavaScript",
-      "TypeScript",
-      "React",
-      "Next.js",
-      "Vue / Nuxt",
-      "Tailwind CSS",
-      "Node.js",
-      "Express.js",
-      "NestJS",
-      "Python / Django",
-      "FastAPI",
-      "PostgreSQL",
-      "MongoDB",
-      "Prisma ORM",
-      "Redis",
-      "REST & GraphQL",
-      "tRPC",
-      "Auth & Security",
-      "Docker",
-      "System Design",
-    ],
-    defaultStacks: ["JavaScript", "TypeScript", "React", "Next.js", "Node.js", "PostgreSQL"],
-    interviewerPersona: {
-      en: "Full-Stack Tech Lead evaluating how you connect frontend experiences with reliable backend services.",
-      fa: "تک‌لید فول‌استک با تمرکز بر پیوند درست رابط کاربری، منطق سرور، داده و امنیت.",
-    },
-    evaluationFocus: {
-      en: [
-        "End-to-end feature architecture",
-        "Data integrity & query performance",
-        "Authentication & access control",
-        "Clear practical trade-off reasoning",
-      ],
-      fa: [
-        "طراحی یکپارچه قابلیت‌ها از فرانت تا بک‌اند",
-        "یکپارچگی داده و کارایی کوئری‌ها",
-        "احراز هویت و کنترل دسترسی ایمن",
-        "استدلال شفاف در انتخاب‌های فنی",
-      ],
-    },
-  },
-  {
-    id: "mobile",
-    name: { en: "Mobile Development", fa: "توسعه موبایل" },
-    shortName: { en: "Mobile", fa: "موبایل" },
-    description: {
-      en: "Native and cross-platform apps, offline support, and smooth animations.",
-      fa: "توسعه اپلیکیشن موبایل، کارکرد آفلاین، روانی انیمیشن و مصرف بهینه باتری.",
-    },
-    stacks: [
-      "React Native",
-      "Expo",
-      "Flutter",
-      "Dart",
-      "Swift",
-      "SwiftUI",
-      "UIKit",
-      "Kotlin",
-      "Jetpack Compose",
-      "Android SDK",
-      "Firebase",
-      "SQLite / Realm",
-      "Offline Sync",
-      "Push Notifications",
-      "Native Bridges",
-      "MVVM / Clean Architecture",
-      "App Performance",
-    ],
-    defaultStacks: ["React Native", "Flutter", "SwiftUI", "Kotlin"],
-    interviewerPersona: {
-      en: "Senior Mobile Interviewer focusing on smooth UI performance, offline reliability, and device lifecycle.",
-      fa: "مصاحبه‌گر ارشد موبایل با تمرکز بر روانی رابط کاربری، حالت آفلاین و چرخه حیات اپلیکیشن.",
-    },
-    evaluationFocus: {
-      en: [
-        "Offline-first data synchronization",
-        "Smooth frame rates & memory usage",
-        "Navigation & app lifecycle handling",
-        "Secure local storage on devices",
-      ],
-      fa: [
-        "همگام‌سازی داده در حالت آفلاین",
-        "روانی اجرا و مدیریت حافظه",
-        "ناوبری و مدیریت چرخه حیات اپ",
-        "ذخیره‌سازی امن اطلاعات روی دستگاه",
-      ],
-    },
-  },
-  {
-    id: "devops",
-    name: { en: "DevOps & Cloud", fa: "دواپس و ابر" },
-    shortName: { en: "DevOps & Cloud", fa: "دواپس و ابر" },
-    description: {
-      en: "Containers, cloud infrastructure, CI/CD pipelines, Linux, and monitoring.",
-      fa: "کانتینرها، زیرساخت ابری، استقرار خودکار، لینوکس و پایش سیستم.",
-    },
-    stacks: [
-      "Linux",
-      "Bash / Shell",
-      "Docker",
-      "Kubernetes",
-      "Helm",
-      "Terraform",
-      "Ansible",
-      "AWS",
-      "Google Cloud (GCP)",
-      "Azure",
-      "GitHub Actions",
-      "GitLab CI/CD",
-      "Nginx / Envoy",
-      "Prometheus & Grafana",
-      "Observability & Logging",
-      "Networking & DNS",
-      "Cloud Security",
-    ],
-    defaultStacks: ["Linux", "Docker", "Kubernetes", "AWS", "GitHub Actions"],
-    interviewerPersona: {
-      en: "Cloud & Reliability Interviewer focusing on safe deployments, automation, and troubleshooting.",
-      fa: "مصاحبه‌گر ارشد ابر و زیرساخت با تمرکز بر استقرار مطمئن، اتوماسیون و عیب‌یابی.",
-    },
-    evaluationFocus: {
-      en: [
-        "Safe rollouts & rollback planning",
-        "Container & cloud access security",
-        "Monitoring, logging & troubleshooting",
-        "Infrastructure automation",
-      ],
-      fa: [
-        "استقرار بدون قطعی و برنامه بازگشت",
-        "امنیت کانتینرها و دسترسی‌های ابری",
-        "پایش، لاگ‌گیری و عیب‌یابی حوادث",
-        "خودکارسازی زیرساخت و پایپ‌لاین‌ها",
-      ],
-    },
-  },
-  {
-    id: "aiml",
-    name: { en: "AI / ML & Data Science", fa: "هوش مصنوعی و داده" },
-    shortName: { en: "AI / ML", fa: "هوش مصنوعی" },
-    description: {
-      en: "Machine learning, language models, retrieval systems, and data pipelines.",
-      fa: "یادگیری ماشین، مدل‌های زبانی، بازیابی اطلاعات و مهندسی داده.",
-    },
-    stacks: [
-      "Python",
-      "NumPy & Pandas",
-      "Scikit-learn",
-      "PyTorch",
-      "TensorFlow / Keras",
-      "Hugging Face",
-      "LLMs & Prompt Engineering",
-      "RAG & Vector DBs",
-      "LangChain / LlamaIndex",
-      "SQL & Data Modeling",
-      "Apache Spark",
-      "Apache Airflow",
-      "NLP",
-      "Computer Vision",
-      "MLOps & Model Serving",
-      "Statistics & Probability",
-    ],
-    defaultStacks: ["Python", "PyTorch", "LLMs & Prompt Engineering", "RAG & Vector DBs"],
-    interviewerPersona: {
-      en: "Senior AI & Data Interviewer focusing on model evaluation, accuracy, latency, and real-world reliability.",
-      fa: "مصاحبه‌گر ارشد هوش مصنوعی و داده با تمرکز بر کیفیت مدل، ارزیابی دقیق و بهینه‌سازی کارایی.",
-    },
-    evaluationFocus: {
-      en: [
-        "Data preparation & retrieval quality",
-        "Measuring accuracy & model quality",
-        "Handling edge cases & safety",
-        "Balancing speed, quality & cost",
-      ],
-      fa: [
-        "کیفیت آماده‌سازی و بازیابی داده",
-        "سنجش دقت و ارزیابی خروجی مدل",
-        "مدیریت خطاها و حالت‌های مرزی",
-        "توازن بین سرعت، کیفیت و هزینه",
-      ],
-    },
-  },
-  {
-    id: "security",
-    name: { en: "Cybersecurity", fa: "امنیت سایبری" },
-    shortName: { en: "Cybersecurity", fa: "امنیت سایبری" },
-    description: {
-      en: "Application security, authentication, access control, and threat analysis.",
-      fa: "امنیت وب و اپلیکیشن، احراز هویت، کنترل دسترسی و تحلیل ریسک.",
-    },
-    stacks: [
-      "OWASP Top 10",
-      "Web App Security (AppSec)",
-      "Network Security",
-      "Linux Security",
-      "OAuth2 / OIDC / JWT",
-      "IAM & KMS",
-      "Cryptography & TLS",
-      "Penetration Testing",
-      "Burp Suite / Recon",
-      "Zero Trust Architecture",
-      "Cloud & Container Security",
-      "SIEM & SOC",
-      "Prompt Injection & AI Security",
-      "Threat Modeling",
-      "DevSecOps",
-    ],
-    defaultStacks: ["OWASP Top 10", "Web App Security (AppSec)", "OAuth2 / OIDC / JWT", "Threat Modeling"],
-    interviewerPersona: {
-      en: "Application Security Interviewer focusing on preventing real vulnerabilities and layered defense.",
-      fa: "مصاحبه‌گر ارشد امنیت با تمرکز بر پیشگیری از آسیب‌پذیری‌ها و طراحی امن.",
-    },
-    evaluationFocus: {
-      en: [
-        "Preventing common web vulnerabilities",
-        "Authentication & session protection",
-        "Protecting sensitive data & secrets",
-        "Identifying risks & mitigation steps",
-      ],
-      fa: [
-        "پیشگیری از آسیب‌پذیری‌های رایج وب",
-        "امنیت احراز هویت و نشست‌ها",
-        "محافظت از داده‌های حساس",
-        "شناسایی تهدیدها و راه‌حل‌های مقابله",
-      ],
-    },
-  },
-  {
-    id: "qa",
-    name: { en: "QA & Test Automation", fa: "تست و تضمین کیفیت" },
-    shortName: { en: "QA & Automation", fa: "تست و کیفیت" },
-    description: {
-      en: "Automated end-to-end testing, API checks, load testing, and release quality.",
-      fa: "تست خودکار، تست API، تست بار و تضمین کیفیت پیش از انتشار.",
-    },
-    stacks: [
-      "Playwright",
-      "Cypress",
-      "Selenium",
-      "Jest",
-      "Vitest",
-      "Pytest",
-      "Appium (Mobile QA)",
-      "Postman / API Testing",
-      "k6 Load Testing",
-      "JMeter",
-      "Cucumber / BDD",
-      "Contract Testing",
-      "CI Quality Gates",
-      "Accessibility Testing",
-      "Test Strategy & Bug Triage",
-    ],
-    defaultStacks: ["Playwright", "Cypress", "Vitest", "Postman / API Testing"],
-    interviewerPersona: {
-      en: "Senior QA Interviewer focusing on reliable test strategy, catching regressions, and release confidence.",
-      fa: "مصاحبه‌گر ارشد تضمین کیفیت با تمرکز بر استراتژی تست، کاهش خطای انتشار و تست خودکار.",
-    },
-    evaluationFocus: {
-      en: [
-        "Choosing the right mix of test layers",
-        "Writing stable, reliable automated tests",
-        "Verifying APIs & edge-case behavior",
-        "Performance testing & quality checks",
-      ],
-      fa: [
-        "انتخاب هوشمندانه سطوح مختلف تست",
-        "نوشتن تست‌های خودکار پایدار",
-        "بررسی دقیق APIها و حالت‌های مرزی",
-        "تست کارایی و استانداردهای پیش از انتشار",
-      ],
-    },
-  },
-  {
-    id: "gamedev",
-    name: { en: "Game Dev & Systems", fa: "بازی‌سازی و سیستم" },
-    shortName: { en: "Game & Systems", fa: "بازی و سیستم" },
-    description: {
-      en: "Memory management, concurrency, game engines, and graphics performance.",
-      fa: "مدیریت حافظه، پردازش هم‌زمان، موتورهای بازی‌سازی و کارایی گرافیک.",
-    },
-    stacks: [
-      "C",
-      "C++",
-      "Rust",
-      "C#",
-      "Unity",
-      "Unreal Engine",
-      "Godot",
-      "OpenGL / Vulkan",
-      "DirectX",
-      "Shaders (GLSL / HLSL)",
-      "3D Math & Game Physics",
-      "Multiplayer Networking",
-      "Concurrency & Multithreading",
-      "Memory Management",
-      "OS Internals",
-      "Embedded Systems",
-    ],
-    defaultStacks: ["C++", "Rust", "Unity", "Unreal Engine", "Memory Management"],
-    interviewerPersona: {
-      en: "Senior Systems & Game Interviewer focusing on memory layout, multithreading, and real-time performance.",
-      fa: "مصاحبه‌گر ارشد سیستم و بازی‌سازی با تمرکز بر مدیریت حافظه، هم‌زمانی و نرخ فریم.",
-    },
-    evaluationFocus: {
-      en: [
-        "Memory efficiency & cache-friendly design",
-        "Safe ownership & resource cleanup",
-        "Multithreading & avoiding deadlocks",
-        "Frame-rate & graphics optimization",
-      ],
-      fa: [
-        "کارایی حافظه و طراحی بهینه داده",
-        "مدیریت امن منابع و جلوگیری از نشت حافظه",
-        "برنامه‌نویسی چندنخی و جلوگیری از بن‌بست",
-        "بهینه‌سازی نرخ فریم و پردازش گرافیکی",
-      ],
-    },
-  },
-];
+export const ENGINEERING_DOMAINS: EngineeringDomain[] = TAXONOMY_DOMAINS.map(
+  (domain) => {
+    const linkedTechNames = TAXONOMY_TECHNOLOGIES.filter((t) =>
+      t.domains.some((l) => l.domainId === domain.id),
+    ).map((t) => t.name);
 
-export const VALID_DOMAIN_IDS = new Set<DomainId>(
-  ENGINEERING_DOMAINS.map((d) => d.id),
+    const stacks = Array.from(
+      new Set([...domain.defaultStacks, ...linkedTechNames]),
+    );
+
+    return {
+      id: domain.id,
+      code: domain.code,
+      categorySlug: domain.categorySlug,
+      isFeatured: domain.isFeatured,
+      name: domain.name,
+      shortName: domain.shortName,
+      description: domain.description,
+      stacks,
+      defaultStacks: domain.defaultStacks,
+      aliases: domain.aliases,
+      interviewerPersona: domain.interviewerPersona,
+      evaluationFocus: domain.evaluationFocus,
+      rubric: domain.rubric,
+    };
+  },
 );
 
+export const FEATURED_LANDING_DOMAINS: EngineeringDomain[] =
+  ENGINEERING_DOMAINS.filter((d) => d.isFeatured);
+
+const DOMAIN_ID_SET = new Set<string>(ENGINEERING_DOMAINS.map((d) => d.id));
+
 export function isDomainId(value: string): value is DomainId {
-  return VALID_DOMAIN_IDS.has(value as DomainId);
+  return DOMAIN_ID_SET.has(value);
 }
 
 export function getDomainById(id: string): EngineeringDomain {
   return (
     ENGINEERING_DOMAINS.find((domain) => domain.id === id) ??
-    ENGINEERING_DOMAINS[2]
+    ENGINEERING_DOMAINS.find((domain) => domain.id === "fullstack") ??
+    ENGINEERING_DOMAINS[0]
   );
+}
+
+export function getDomainRubric(id: string): DomainRubricConfig {
+  return getDomainById(id).rubric;
 }

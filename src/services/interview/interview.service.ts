@@ -14,7 +14,9 @@ import {
   createAIStream,
   getPrimaryProviderOrThrow,
 } from "@/lib/ai/provider";
-import { buildFollowUpPrompt } from "@/lib/ai/prompts";
+import { buildFollowUpPrompt, type ResumePromptHighlights } from "@/lib/ai/prompts";
+import { computeMultiDomainWeights } from "@/config/taxonomy";
+import { detectResumeLanguageProfile } from "@/services/resume/pdf-text-normalizer";
 import {
   finalizeUsage,
   refundUsage,
@@ -60,6 +62,10 @@ export async function createInterviewSession(params: {
   actor: RequestActor;
   requestId: string;
   domain: DomainId;
+  secondaryDomains?: DomainId[];
+  selectedSpecializationSlug?: string | null;
+  selectedLanguages?: string[];
+  selectedSkillsByDomain?: Record<string, string[]>;
   techStack: string[];
   targetLevel: SeniorityLevel;
   mode: InterviewMode;
@@ -72,6 +78,7 @@ export async function createInterviewSession(params: {
   const prisma = getPrisma();
 
   let wrappedResumeData: string | undefined;
+  let resumeHighlights: ResumePromptHighlights | undefined;
   let validatedResumeId: string | null = null;
 
   // Enforce Standard vs Resume-Based rules strictly on the server
@@ -118,8 +125,20 @@ export async function createInterviewSession(params: {
     wrappedResumeData = wrapUntrustedContent(
       "UNTRUSTED_RESUME_DATA",
       resume.extractedText,
-      10_000,
+      14_000,
     ).wrapped;
+    const rawProjects = Array.isArray(resume.detectedProjects)
+      ? (resume.detectedProjects as Array<{
+          name?: string;
+          summary?: string;
+          technologies?: string[];
+        }>)
+      : [];
+    resumeHighlights = {
+      resumeLanguageProfile: detectResumeLanguageProfile(resume.extractedText),
+      detectedSkills: resume.detectedSkills,
+      detectedProjects: rawProjects,
+    };
   }
 
   let validatedParentId: string | null = null;
@@ -141,6 +160,33 @@ export async function createInterviewSession(params: {
     }
   }
 
+  const sanitizedSkillsByDomain: Record<string, string[]> =
+    params.selectedSkillsByDomain &&
+    Object.keys(params.selectedSkillsByDomain).length > 0
+      ? Object.fromEntries(
+          Object.entries(params.selectedSkillsByDomain).filter(
+            ([domId, skills]) => isDomainId(domId) && skills.length > 0,
+          ),
+        )
+      : { [params.domain]: params.techStack };
+
+  const domainWeights = computeMultiDomainWeights(
+    sanitizedSkillsByDomain,
+    params.questionCount,
+  );
+
+  const secondaryDomains = Array.from(
+    new Set(
+      (params.secondaryDomains ?? [])
+        .concat(
+          domainWeights
+            .map((w) => w.domainId)
+            .filter((d) => d !== params.domain),
+        )
+        .filter((d): d is DomainId => isDomainId(d) && d !== params.domain),
+    ),
+  );
+
   const now = new Date();
   const session = await prisma.interviewSession.create({
     data: {
@@ -150,6 +196,11 @@ export async function createInterviewSession(params: {
       resumeId: validatedResumeId,
       parentSessionId: validatedParentId,
       domain: params.domain,
+      secondaryDomains,
+      selectedSpecializationSlug: params.selectedSpecializationSlug ?? null,
+      selectedLanguages: params.selectedLanguages ?? [],
+      selectedSkillsByDomain: sanitizedSkillsByDomain as unknown as object,
+      domainWeights: domainWeights as unknown as object,
       techStack: params.techStack,
       targetLevel: params.targetLevel,
       mode: params.mode,
@@ -166,6 +217,8 @@ export async function createInterviewSession(params: {
       actor: params.actor,
       requestId: params.requestId,
       domain: params.domain,
+      secondaryDomains,
+      domainWeights,
       techStack: params.techStack,
       targetLevel: params.targetLevel,
       mode: params.mode,
@@ -173,6 +226,7 @@ export async function createInterviewSession(params: {
       locale: params.language,
       focusTopics: effectiveFocusTopics,
       wrappedResumeData,
+      resumeHighlights,
     });
 
     if (generatedQuestions.length !== params.questionCount) {

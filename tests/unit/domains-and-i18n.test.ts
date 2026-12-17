@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ENGINEERING_DOMAINS,
+  FEATURED_LANDING_DOMAINS,
   getDomainById,
   isDomainId,
 } from "@/config/domains";
@@ -14,15 +15,16 @@ import { buildPaginationTokens } from "@/components/ui/pagination";
 import { shouldPreserveDashboardTableState } from "@/lib/utils/dashboard-table-memory";
 
 describe("Engineering Domains Configuration", () => {
-  it("defines exactly 9 distinct engineering domains with bilingual copy and personas", () => {
-    expect(ENGINEERING_DOMAINS).toHaveLength(9);
+  it("defines 25 distinct engineering domains (with 9 featured on landing) and bilingual copy/personas", () => {
+    expect(ENGINEERING_DOMAINS).toHaveLength(25);
+    expect(FEATURED_LANDING_DOMAINS).toHaveLength(9);
     const ids = new Set(ENGINEERING_DOMAINS.map((d) => d.id));
-    expect(ids.size).toBe(9);
+    expect(ids.size).toBe(25);
 
     for (const domain of ENGINEERING_DOMAINS) {
       expect(domain.name.en.length).toBeGreaterThan(2);
       expect(domain.name.fa.length).toBeGreaterThan(2);
-      expect(domain.stacks.length).toBeGreaterThanOrEqual(15);
+      expect(domain.stacks.length).toBeGreaterThanOrEqual(3);
       expect(domain.defaultStacks.length).toBeGreaterThanOrEqual(3);
       expect(domain.interviewerPersona.en.length).toBeGreaterThan(10);
       expect(domain.evaluationFocus.en.length).toBeGreaterThanOrEqual(3);
