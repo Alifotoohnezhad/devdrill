@@ -16,11 +16,17 @@ function createPrismaClient(): PrismaClient {
   }
 
   if (!globalForPrisma.pgPool) {
+    const isLocalDb =
+      connectionString.includes("localhost") ||
+      connectionString.includes("127.0.0.1") ||
+      connectionString.includes("::1");
+
     const newPool = new Pool({
       connectionString,
       max: 10,
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
+      ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
     });
     newPool.on("error", (err) => {
       console.error(

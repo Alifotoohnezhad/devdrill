@@ -18,7 +18,32 @@ async function seedTaxonomy() {
     throw new Error("DATABASE_URL or DIRECT_URL must be configured to run seed.");
   }
 
-  const pool = new Pool({ connectionString });
+  const isLocalDb =
+    connectionString.includes("localhost") ||
+    connectionString.includes("127.0.0.1") ||
+    connectionString.includes("::1");
+
+  const pool = new Pool({
+    connectionString,
+    connectionTimeoutMillis: 15_000,
+    ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+  });
+
+  // Fail fast with a readable error before Prisma error formatting (avoids jiti path.sep crash)
+  try {
+    const check = await pool.query(
+      `SELECT to_regclass('public."DomainCategory"') AS tbl`,
+    );
+    if (!check.rows[0]?.tbl) {
+      throw new Error(
+        'Table "DomainCategory" does not exist yet. Run `npx prisma migrate deploy` first with the same DIRECT_URL.',
+      );
+    }
+  } catch (err) {
+    await pool.end().catch(() => undefined);
+    throw err;
+  }
+
   const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({ adapter });
 
