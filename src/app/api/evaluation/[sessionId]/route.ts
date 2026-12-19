@@ -11,7 +11,13 @@ import {
   completeIdempotencyLock,
   releaseIdempotencyLock,
 } from "@/lib/security/idempotency";
-import { apiError, apiSuccess, createRequestId } from "@/lib/utils/api-response";
+import {
+  AppError,
+  apiError,
+  apiSuccess,
+  createRequestId,
+} from "@/lib/utils/api-response";
+import { ERROR_CODES } from "@/constants";
 
 export async function GET(
   request: Request,
@@ -20,6 +26,9 @@ export async function GET(
   const requestId = createRequestId();
   try {
     const actor = await resolveActor(true);
+    const rateId = actor.kind === "user" ? actor.userId : actor.guestTokenHash;
+    await enforceRateLimit("evaluation:read", rateId);
+
     const { sessionId } = await context.params;
     const { searchParams } = new URL(request.url);
     const rawLocale = searchParams.get("locale");
@@ -53,16 +62,29 @@ export async function POST(
     const { sessionId } = await context.params;
     const body: unknown = await request.json().catch(() => ({}));
     const parsed = evaluateSessionSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        "Invalid evaluation request payload.",
+        400,
+      );
+    }
 
     const lock = await acquireIdempotencyLock({
       rawKey: request.headers.get("x-idempotency-key"),
       scope: `evaluation:run:${sessionId}`,
       userId: rateId,
-      payload: { sessionId },
+      payload: {
+        sessionId,
+        durationSeconds: parsed.data.durationSeconds ?? null,
+      },
     });
 
     if (lock.kind === "hit") {
-      return NextResponse.json(lock.body, { status: lock.statusCode });
+      return NextResponse.json(lock.body, {
+        status: lock.statusCode,
+        headers: { "X-Request-Id": requestId },
+      });
     }
     if (lock.kind === "acquired") {
       lockId = lock.lockId;
@@ -72,7 +94,7 @@ export async function POST(
       sessionId,
       actor,
       requestId,
-      durationSeconds: parsed.success ? parsed.data.durationSeconds : undefined,
+      durationSeconds: parsed.data.durationSeconds,
     });
 
     const payload = { reportId: report.id, sessionId };

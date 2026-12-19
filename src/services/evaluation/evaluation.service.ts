@@ -41,7 +41,25 @@ export async function evaluateInterviewSession(params: {
     return existingReport;
   }
 
-  assertInterviewTransition(session.status, "EVALUATING");
+  // Recover stale EVALUATING lock if a previous serverless invocation crashed (> 3 minutes ago)
+  if (session.status === "EVALUATING") {
+    const staleThreshold = new Date(Date.now() - 3 * 60 * 1000);
+    await prisma.interviewSession.updateMany({
+      where: {
+        id: session.id,
+        status: "EVALUATING",
+        updatedAt: { lt: staleThreshold },
+      },
+      data: { status: "IN_PROGRESS" },
+    });
+  } else {
+    assertInterviewTransition(session.status, "EVALUATING");
+  }
+
+  const safeDuration =
+    typeof params.durationSeconds === "number"
+      ? Math.max(session.durationSeconds, Math.min(14_400, Math.round(params.durationSeconds)))
+      : session.durationSeconds;
 
   // Atomic CAS transition prevents two concurrent evaluation calls from double-charging AI
   const claimed = await prisma.interviewSession.updateMany({
@@ -49,9 +67,7 @@ export async function evaluateInterviewSession(params: {
     data: {
       status: "EVALUATING",
       activeStreamLockUntil: null,
-      ...(typeof params.durationSeconds === "number"
-        ? { durationSeconds: params.durationSeconds }
-        : {}),
+      durationSeconds: safeDuration,
     },
   });
 

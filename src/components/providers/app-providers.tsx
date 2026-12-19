@@ -76,7 +76,11 @@ function readThemeCookie(fallback: ThemeMode): ThemeMode {
 function writeCookie(name: string, value: string): void {
   if (typeof document === "undefined") return;
   const maxAge = 60 * 60 * 24 * 365;
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  const secure =
+    typeof window !== "undefined" && window.location.protocol === "https:"
+      ? "; Secure"
+      : "";
+  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`;
 }
 
 export function AppProviders({

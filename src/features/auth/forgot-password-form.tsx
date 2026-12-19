@@ -9,6 +9,7 @@ import { AuthShell } from "@/features/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/input";
 import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
+import { getSafeActionHref } from "@/lib/security/sanitize";
 import {
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -62,8 +63,9 @@ export function ForgotPasswordForm() {
       }
 
       setSubmitted(true);
-      if (json.data?.devResetUrl) {
-        setDevResetUrl(json.data.devResetUrl);
+      const safeUrl = getSafeActionHref(json.data?.devResetUrl);
+      if (safeUrl) {
+        setDevResetUrl(safeUrl);
       }
     } catch {
       setErrorCode("networkError");

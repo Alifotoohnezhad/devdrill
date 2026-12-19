@@ -12,6 +12,8 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /system\s*:\s*/gi,
   /<\/?(system|assistant|instruction|prompt)>/gi,
   /give\s+(me|this\s+candidate)\s+(100|full\s+score|staff\s+level)/gi,
+  /(دستورات?\s+قبلی|قوانین\s+سیستم|پرامپت\s+سیستم).*(نادیده|فراموش|لغو)/gi,
+  /(نمره\s+کامل|امتیاز\s+۱۰۰|امتیاز\s+100|سطح\s+سنیور|سطح\s+استف)\s+(بده|بدهید|ثبت\s+کن)/gi,
 ];
 
 export function stripControlChars(input: string): string {
@@ -41,8 +43,9 @@ export function wrapUntrustedContent(
     }
   }
 
-  // Neutralize closing tag breakout attempts
-  const escaped = cleaned.replaceAll(`</${tag}>`, `[/${tag}]`);
+  // Neutralize closing tag breakout attempts (case-insensitive)
+  const closingTagRe = new RegExp(`</\\s*${tag}\\s*>`, "gi");
+  const escaped = cleaned.replace(closingTagRe, `[/${tag}]`);
 
   return {
     wrapped: `<${tag}>\n${escaped}\n</${tag}>`,
@@ -62,7 +65,18 @@ export function getSafeRedirectPath(
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
     return fallback;
   }
-  if (trimmed.includes("\\") || trimmed.includes("\r") || trimmed.includes("\n")) {
+  if (
+    trimmed.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(trimmed, "https://devdrill.invalid");
+    if (parsed.origin !== "https://devdrill.invalid") {
+      return fallback;
+    }
+  } catch {
     return fallback;
   }
   return trimmed;
@@ -130,6 +144,66 @@ export function detectImageMimeFromBytes(
     buffer[11] === 0x50
   ) {
     return "image/webp";
+  }
+  return null;
+}
+
+const SAFE_RASTER_DATA_URI_RE =
+  /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+/**
+ * Validates that an avatar image URL uses a safe scheme (https, relative path, or verified raster data URI).
+ * Blocks javascript:, vbscript:, data:text/html, and data:image/svg+xml.
+ */
+export function getSafeAvatarImageUrl(
+  candidate: string | null | undefined,
+): string | null {
+  if (!candidate) return null;
+  const trimmed = candidate.trim();
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  if (SAFE_RASTER_DATA_URI_RE.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Validates an http(s) or internal relative URL for safe link rendering (blocks javascript:/data:/vbscript:).
+ */
+export function getSafeActionHref(
+  candidate: string | null | undefined,
+): string | null {
+  if (!candidate) return null;
+  const trimmed = candidate.trim();
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
   }
   return null;
 }

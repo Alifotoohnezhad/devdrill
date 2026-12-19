@@ -85,18 +85,26 @@ export async function acquireIdempotencyLock(params: {
       await prisma.idempotencyKey
         .delete({ where: { id: existing.id } })
         .catch(() => undefined);
-      const recreated = await prisma.idempotencyKey.create({
-        data: {
-          key,
-          userId: params.userId ?? null,
-          scope: params.scope,
-          requestHash,
-          inProgress: true,
-          expiresAt,
-        },
-        select: { id: true },
-      });
-      return { kind: "acquired", lockId: recreated.id };
+      try {
+        const recreated = await prisma.idempotencyKey.create({
+          data: {
+            key,
+            userId: params.userId ?? null,
+            scope: params.scope,
+            requestHash,
+            inProgress: true,
+            expiresAt,
+          },
+          select: { id: true },
+        });
+        return { kind: "acquired", lockId: recreated.id };
+      } catch {
+        throw new AppError(
+          ERROR_CODES.CONFLICT,
+          "Concurrent duplicate request detected. Please retry.",
+          409,
+        );
+      }
     }
 
     if (existing.requestHash && existing.requestHash !== requestHash) {

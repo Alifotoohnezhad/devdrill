@@ -188,6 +188,9 @@ export function SettingsView({ initialUser }: { initialUser: UserProfileDTO }) {
       setNewPassword("");
       setConfirmPassword("");
       toast({ title: dict.settings.passwordUpdated, variant: "success" });
+      setUser(null);
+      router.push("/login");
+      router.refresh();
     } catch {
       setPasswordError(dict.errors.networkError);
     } finally {

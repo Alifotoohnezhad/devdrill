@@ -1,6 +1,7 @@
 import { forgotPasswordSchema } from "@/validators";
 import { requestPasswordReset } from "@/services/auth/auth.service";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
+import { normalizeEmail } from "@/lib/security/sanitize";
 import {
   AppError,
   apiError,
@@ -24,6 +25,11 @@ export async function POST(request: Request) {
         400,
       );
     }
+
+    await enforceRateLimit(
+      "auth:forgot-password",
+      `email:${normalizeEmail(parsed.data.email)}`,
+    );
 
     const result = await requestPasswordReset({
       email: parsed.data.email,

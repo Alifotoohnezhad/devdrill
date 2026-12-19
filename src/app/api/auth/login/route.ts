@@ -1,6 +1,7 @@
 import { AuthError } from "next-auth";
 import { signIn } from "@/lib/auth/auth";
 import { loginSchema, resolveValidationErrorCode } from "@/validators";
+import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   AppError,
   apiError,
@@ -13,15 +14,18 @@ import { normalizeEmail } from "@/lib/security/sanitize";
 export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
+    const ip = getClientIp(request);
     const body: unknown = await request.json().catch(() => null);
     const parsed = loginSchema.safeParse(body);
 
     if (!parsed.success) {
+      await enforceRateLimit("auth:login", `route:${ip}`);
       const code = resolveValidationErrorCode(parsed.error) as ErrorCode;
       throw new AppError(code, "Invalid login input.", 400);
     }
 
     const email = normalizeEmail(parsed.data.email);
+    await enforceRateLimit("auth:login", `route:${ip}:${email}`);
 
     await signIn("credentials", {
       email,

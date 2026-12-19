@@ -1,83 +1,45 @@
-# DevDrill — Final Engineering Audit Report
+# ممیزی نهایی مهندسی پروژه DevDrill (FINAL ENGINEERING AUDIT)
 
-> **Audit Date:** 2026-12-15  
-> **Scope:** Deep source-code, schema, security, concurrency, AI evaluation, PDF generation, infrastructure, and test audit of the DevDrill codebase.
-
----
-
-## Classification Legend
-
-- **`VERIFIED`**: Implemented and verified via automated tests, static checks, or live execution.
-- **`IMPLEMENTED_NOT_VERIFIED`**: Fully implemented in source code, but live end-to-end execution is pending external credentials or network connectivity (e.g., Supabase DB, Gemini/Groq API key, OAuth secrets).
-- **`PARTIALLY_IMPLEMENTED`**: Core functionality implemented with documented limitations.
-- **`MISSING`**: Not yet implemented.
-- **`BLOCKED`**: Blocked by an external environment or infrastructure dependency.
+**تاریخ ممیزی:** 2026-12-18  
+**محدوده:** ممیزی جامع مهندسی، معماری، دیتابیس، امنیت کاربردی، عملکرد، قابلیت اطمینان، لاگینگ، یکپارچه‌سازی‌های خارجی و کیفیت کدبیس DevDrill.
 
 ---
 
-## 1. Authentication & Session Security
+## ۱. خلاصه اجرایی
 
-| Feature | Classification | Source Files | Audit Findings & Fixes Applied | Remaining Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **JWT Session Revocation (`sessionVersion`)** | `VERIFIED` | `prisma/schema.prisma`, `src/lib/auth/auth.ts`, `src/lib/auth/session.ts`, `src/services/auth/auth.service.ts` | **Critical Defect Found:** Initial code used JWT strategy while only calling `tx.session.deleteMany()`, which did NOT revoke active JWT cookies on password change or reset.<br>**Fix Applied:** Added `User.sessionVersion`, embedded `sessionVersion` in Auth.js JWT tokens, verified against PostgreSQL in both `jwt()` callback and `getCurrentUser()`, and incremented atomically on password change, password reset, and Logout All Devices. Verified via unit/security test (`authorization-and-adversarial.test.ts`). | Full multi-device live DB test requires applying migrations to live Supabase DB. |
-| **Logout All Devices** | `IMPLEMENTED_NOT_VERIFIED` | `src/app/api/auth/logout-all/route.ts`, `src/services/auth/auth.service.ts`, `src/features/settings/settings-view.tsx` | **Defect Found:** Feature was missing.<br>**Fix Applied:** Added rate-limited `POST /api/auth/logout-all` incrementing `sessionVersion`, clearing DB sessions, writing `AUTH_LOGOUT_ALL_DEVICES` audit log, and wired UI control in `/settings`. | Requires live DB migration to verify end-to-end. |
-| **Email Verification Enforcement & Resend** | `IMPLEMENTED_NOT_VERIFIED` | `src/lib/auth/auth.ts`, `src/app/api/auth/resend-verification/route.ts`, `src/services/auth/auth.service.ts` | **Defect Found:** `Credentials.authorize` did not enforce `emailVerified` and lacked a resend endpoint.<br>**Fix Applied:** Added `isEmailVerificationRequired()` (auto-enforced in production when `RESEND_API_KEY` is set or `REQUIRE_EMAIL_VERIFICATION=true`) plus rate-limited non-enumerating `POST /api/auth/resend-verification`. | Transactional email delivery requires `RESEND_API_KEY`. |
-| **OAuth (Google & GitHub)** | `BLOCKED` | `src/lib/auth/auth.ts`, `src/app/api/auth/providers/route.ts`, `src/features/auth/login-form.tsx` | Verified `allowDangerousEmailAccountLinking: false` (prevents account takeover). Gracefully detects missing credentials. | `AUTH_GITHUB_ID/SECRET` and `AUTH_GOOGLE_ID/SECRET` are currently empty in `.env`. |
-| **Password Recovery** | `IMPLEMENTED_NOT_VERIFIED` | `src/app/api/auth/forgot-password/route.ts`, `src/app/api/auth/reset-password/route.ts`, `src/features/auth/forgot-password-form.tsx` | Verified SHA-256 hashed single-use expiring tokens, generic non-enumerating responses, rate limiting, and `sessionVersion` revocation on reset. | Live email delivery requires `RESEND_API_KEY`. |
+پروژه DevDrill از نظر ساختار کدبیس (`Next.js 16.5.1`، `React 19.3.1`، `Prisma 7.10.1` + `@prisma/adapter-pg`، `Auth.js v5`، `Zod 4`، سرویس‌های تفکیک‌شده) پایه مهندسی منظم و تمیزی دارد. در طول این ممیزی چندین آسیب‌پذیری و ریسک واقعی در لایه‌های احراز هویت، CSRF، نشت پاسخنامه سوال (`expectedConcepts`)، همزمانی Rate Limit و Idempotency، لاگینگ، هدرهای امنیتی و بازیابی قفل ارزیابی شناسایی، اصلاح و با تست‌های خودکار واحد و یکپارچه‌سازی واقعی PostgreSQL تایید شدند.
+
+با این حال، به دلیل **نقص‌های بحرانی در پیکربندی محیط Production و زیرساخت‌های خارجی** (از جمله `AUTH_SECRET` پیش‌فرض/Placeholder، نبود دیتابیس مدیریت‌شده Production و تست بازیابی بکاپ، عدم پیکربندی Supabase Storage و Resend Email و OAuth، نبود مانیتورینگ خطای Production و اجرا نشدن بیلد Production و تست‌های مرورگری/شبکه‌ای به دلیل قطعی دسترسی شبکه محیط ممیزی)، وضعیت نهایی پروژه در این لحظه **NO-GO** است.
 
 ---
 
-## 2. Authorization, Concurrency & API Security
+## ۲. فهرست جامع یافته‌ها و اقدامات اصلاحی (Findings Register)
 
-| Feature | Classification | Source Files | Audit Findings & Fixes Applied | Remaining Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **Cross-User & Guest Ownership Checks (IDOR/BOLA)** | `VERIFIED` | `src/lib/auth/session.ts`, `tests/security/authorization-and-adversarial.test.ts` | Inspected every API route (`26` route handlers). Verified User A cannot access User B's sessions, reports, or resumes, and Guest A cannot access Guest B's demo sessions; violations write `SECURITY_UNAUTHORIZED_ACCESS` to `AuditLog`. Verified via Vitest security suite. | Live DB integration test pending Supabase connectivity. |
-| **Idempotency (Payload Hash & Concurrency Lock)** | `VERIFIED` | `src/lib/security/idempotency.ts`, `src/app/api/interview/route.ts`, `src/app/api/evaluation/[sessionId]/route.ts`, `src/app/api/evaluation/[sessionId]/practice/route.ts` | **Critical Defect Found:** Original idempotency did not hash payloads (allowing key reuse with mismatched payloads), had no atomic in-flight lock, and was missing on evaluation/practice routes.<br>**Fix Applied:** Added `requestHash` (canonical SHA-256) + `inProgress` atomic insert lock returning `409 Conflict` on mismatch or concurrent duplicate, and applied to interview creation, evaluation, and weak-topic practice. Hash determinism verified via Vitest. | Concurrent multi-connection PostgreSQL race test pending live DB. |
-| **Interview Concurrency & Session Expiration** | `IMPLEMENTED_NOT_VERIFIED` | `src/services/interview/interview.service.ts`, `src/services/evaluation/evaluation.service.ts`, `prisma/schema.prisma` | **Critical Defect Found:** Concurrent answers could race on `orderIndex` / double-charge AI; `EXPIRED` status was never enforced; `EVALUATING` transition lacked atomic CAS.<br>**Fix Applied:** Added `activeStreamLockUntil` atomic `updateMany` lock (released on finish/abort/error), `clientMessageId` unique deduplication (`@@unique([sessionId, clientMessageId])`), 24h `expiresAt` auto-expiration, and atomic CAS `IN_PROGRESS -> EVALUATING` in `evaluateInterviewSession`. | Live multi-request DB concurrency testing pending Supabase network access. |
-| **Rate Limiting Coverage** | `VERIFIED` | `src/lib/rate-limit/index.ts`, all sensitive API routes | **Defect Found:** `/api/evaluation/[sessionId]/pdf` and new GDPR/auth routes lacked rate limits.<br>**Fix Applied:** Expanded `RATE_LIMIT_RULES` to 16 scopes including `evaluation:pdf`, `auth:logout-all`, `auth:resend-verification`, `user:export`, `user:delete`. Uses Upstash Redis with transactional PostgreSQL `RateLimitBucket` fallback. | Live Redis load test requires Upstash credentials. |
-| **HTTP Security Headers & Open Redirect** | `VERIFIED` | `next.config.ts`, `src/lib/security/sanitize.ts`, `tests/security/security-controls.test.ts` | Verified CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, production HSTS, and `getSafeRedirectPath()`. | CSP still allows `'unsafe-inline'` for Next.js hydration & theme init script; nonce-based CSP is a future hardening enhancement. |
-
----
-
-## 3. AI Engineering, Prompt Injection & Evaluation Calibration
-
-| Feature | Classification | Source Files | Audit Findings & Fixes Applied | Remaining Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **Prompt Injection Defense** | `VERIFIED` | `src/lib/security/sanitize.ts`, `src/lib/ai/prompts.ts`, `tests/security/authorization-and-adversarial.test.ts` | Layered defense: XML data isolation (`<UNTRUSTED_RESUME_DATA>`, `<UNTRUSTED_CANDIDATE_ANSWER>`), closing-tag breakout neutralization, bounded input caps, zero AI tool/DB access, strict Zod output validation, `AuditLog` signal recording, and server-side level calibration guardrails. Verified against multi-vector adversarial corpus in Vitest. | Prompt injection cannot be 100% eliminated at the LLM layer alone; server-side rubrics and zero tool privileges limit blast radius. |
-| **AI Calibration & Level Guardrails** | `VERIFIED` | `src/services/evaluation/level-assessment.service.ts`, `tests/unit/calibration-dataset.test.ts` | **Audit Action:** Built a 7-scenario multi-domain calibration dataset (`Junior` through `Staff` + assisted & sparse-answer edge cases). Verified Staff gate rejects high numerical scores if assisted with hints or lacking multi-question evidence. | Objective calibration against real human hiring panels requires live LLM + human-graded benchmark datasets once AI keys are configured. |
-| **Live AI Provider Execution (Gemini / Groq)** | `BLOCKED` | `src/lib/ai/provider.ts`, `src/services/ai/interview-ai.service.ts` | Provider abstraction, failover, timeouts, retries, and `UsageLedger` accounting are implemented and type-checked. | Both `GEMINI_API_KEY` and `GROQ_API_KEY` are empty in `.env`. |
-
----
-
-## 4. File Security & Binary Bilingual PDF Export
-
-| Feature | Classification | Source Files | Audit Findings & Fixes Applied | Remaining Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **PDF Upload Security & Resource Limits** | `IMPLEMENTED_NOT_VERIFIED` | `src/services/resume/resume.service.ts`, `src/services/storage/storage.service.ts` | **Defect Found:** Missing PDF page-count cap and hard parsing timeout.<br>**Fix Applied:** Added `MAX_RESUME_PAGES` (default 15) validation and a hard `10,000ms` timeout around `unpdf` extraction, on top of `%PDF-` magic byte verification and 5MB size cap. | Antivirus/malware scanning (e.g., ClamAV worker) is not integrated; Supabase Storage keys (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) are unset in `.env`. |
-| **Binary Persian (RTL) + English (LTR) PDF Export** | `VERIFIED` | `src/services/evaluation/pdf-report.service.ts`, `src/app/api/evaluation/[sessionId]/pdf/route.ts`, `tests/unit/bilingual-pdf-export.test.ts` | **Critical Defect Found:** Original binary PDF used `StandardFonts.Helvetica` and stripped all non-ASCII/Persian characters.<br>**Fix Applied:** Installed `@pdf-lib/fontkit`, `arabic-persian-reshaper`, and `vazirmatn`; built `renderBilingualReportPdf()` embedding subsetted `Vazirmatn-Regular.ttf` & `Vazirmatn-Bold.ttf`, Persian glyph shaping + mixed RTL/LTR BiDi ordering, 4-tier seniority ladder, vector rubric bar charts, question score table, automatic page breaks, and page headers/footers. Verified by generating and reloading both English and Persian PDFs in Vitest. | Complex multi-line bidirectional punctuation edge cases should be visually spot-checked with real Persian AI reports once `GEMINI_API_KEY` is added. |
+| شناسه | دسته‌بندی | شدت | فایل / مسیر متاثر | شواهد و تاثیر واقعی | اقدام اصلاحی انجام‌شده / پیشنهادی | وضعیت | نتیجه تایید |
+|---|---|---|---|---|---|---|---|
+| **ENG-01** | Secrets / Config | **CRITICAL** | `.env`، `src/config/environment.ts`، `src/app/api/health/route.ts` | `AUTH_SECRET` در `.env` هنوز مقدار Placeholder دارد و قبلاً `/api/health` ضعف آن را در Production مسدود نمی‌کرد. | افزودن `isAuthSecretStrong()` و بررسی `appUrlValidForProd`؛ برگرداندن `503 not_ready` در Production. مقدار `.env` Production هنوز باید توسط مالک تنظیم شود. | **بخش کد اصلاح شد / محیط باز** | تست واحد PASS (`tests/security/production-hardening.test.ts`) |
+| **ENG-02** | Auth / Session | **HIGH** | `src/app/api/auth/logout/route.ts` | خروج کاربر تنها کوکی را حذف می‌کرد و `sessionVersion` را افزایش نمی‌داد؛ توکن JWT کپی‌شده تا ۷ روز معتبر می‌ماند. | افزایش `User.sessionVersion` و حذف رکوردهای `Session` پیش از `signOut({ redirect: false })` + افزودن Rate Limit. | **اصلاح شد** | بررسی کد + typecheck/lint PASS |
+| **ENG-03** | Auth / Concurrency | **HIGH** | `src/services/auth/auth.service.ts` | مصرف توکن تایید ایمیل و بازیابی رمز اتمیک نبود (TOCTOU) و صدور توکن جدید، توکن‌های قبلی را باطل نمی‌کرد. | تبدیل به `updateMany({ where: { id, usedAt: null, expires: { gt: now } } })` اتمیک + ابطال توکن‌های قدیمی. | **اصلاح شد** | تست همزمانی واقعی PostgreSQL PASS (فقط ۱ درخواست موفق، بقیه 400) |
+| **ENG-04** | Security / CSRF | **HIGH** | `src/proxy.ts`، `src/lib/security/csrf.ts` | درخواست‌های تغییردهنده `/api/*` فاقد اعتبارسنجی صریح `Origin` / `Sec-Fetch-Site` بودند. | افزودن لایه Same-Origin CSRF برای `POST/PUT/PATCH/DELETE` در `src/proxy.ts` با بازگشت `403 FORBIDDEN`. | **اصلاح شد** | تست واحد امنیتی PASS + تست E2E اضافه شد |
+| **ENG-05** | Data Exposure | **HIGH** | `src/services/interview/interview.service.ts` | `getInterviewSessionDetails` فیلدهای `expectedConcepts` (کلید پاسخ سوال) و `guestTokenHash` را به کلاینت برمی‌گرداند. | محدودسازی کامل خروجی با `select` صریح در Prisma. | **اصلاح شد** | تست یکپارچه‌سازی PostgreSQL PASS |
+| **ENG-06** | Rate Limit / DB | **HIGH** | `src/lib/rate-limit/index.ts` | فال‌بک PostgreSQL با الگوی خواندن-و-نوشتن زیر همزمانی دچار Race و خطای P2002 می‌شد و IP از چپ‌ترین `x-forwarded-for` قابل جعل بود. | کوئری اتمیک `INSERT ... ON CONFLICT DO UPDATE RETURNING` + خواندن امن IP + پوشش تمام مسیرهای حساس بدون Rate Limit. | **اصلاح شد** | تست همزمانی ۶ درخواست همزمان روی PostgreSQL PASS (5 مجاز، 1 مسدود، 0 خطای P2002) |
+| **ENG-07** | Infrastructure / Storage | **HIGH** | `src/app/api/user/avatar/route.ts`، `.env` | Supabase Storage پیکربندی نشده (`local-pending://` برای رزومه، base64 در DB برای آواتار). همچنین در صورت فعال شدن، Signed URL ۷ روزه آواتار در `User.image` ذخیره شده و پس از ۷ روز می‌شکند و فایل قدیمی پاک نمی‌شود. | مستندسازی کامل به عنوان بلاکر پیش از دیپلوی؛ نیازمند پیکربندی باکت خصوصی Supabase و اصلاح مدل ذخیره کلید آواتار. | **باز (نیازمند زیرساخت + اصلاح)** | بررسی کد تایید شد |
+| **ENG-08** | Infrastructure / Email & OAuth | **HIGH** | `.env`، `src/services/auth/auth.service.ts` | `RESEND_API_KEY` و `AUTH_GOOGLE_*` / `AUTH_GITHUB_*` خالی هستند؛ همچنین `deliverAuthEmail` خطای ارسال Resend را بی‌صدا می‌بلعد و `REQUIRE_EMAIL_VERIFICATION` به صورت پیش‌فرض غیرفعال است. | مستندسازی در چک‌لیست محیط و بلاکرهای پیش از دیپلوی. | **باز** | بررسی کد و `.env` تایید شد |
+| **ENG-09** | Security Headers & Serverless | **HIGH** | `next.config.ts` | وجود `'unsafe-eval'` در CSP تولید؛ نبود `outputFileTracingIncludes` برای فونت `vazirmatn` در مسیر PDF. | حذف `'unsafe-eval'` در Production، قفل `microphone=()` و افزودن `outputFileTracingIncludes` برای فونت PDF. | **اصلاح شد** | بررسی کد + typecheck PASS |
+| **ENG-10** | Reliability / Build | **HIGH** | `src/app/layout.tsx` | `next build` به دانلود آنلاین فونت‌های `Inter` و `JetBrains_Mono` از `fonts.gstatic.com` وابسته است و در محیط آفلاین با Timeout شکست خورد. | توصیه جدی به میزبانی محلی فونت‌ها با `next/font/local` (مشابه `IranSans`) و تایید `next build` در محیط آنلاین/CI. | **باز (تایید شده در اجرا)** | اجرای `npm run build` شکست خورد (4 خطای Timeout فونت گوگل) |
+| **ENG-11** | Interview / Evaluation State | **MEDIUM** | `interview.service.ts`، `evaluation.service.ts`، `api/evaluation/[sessionId]/route.ts` | امکان همگام‌سازی روی جلسه منقضی در PATCH؛ نبود Refund هنگام خطای استریم خالی؛ عدم بازیابی قفل `EVALUATING` گیرکرده؛ نادیده گرفتن بدنه نامعتبر در POST ارزیابی. | افزودن `enforceSessionNotExpired` در PATCH، Refund استریم ناموفق، بازیابی قفل >۳ دقیقه و بازگشت `400` روی بدنه نامعتبر Zod. | **اصلاح شد** | `npm test` (59/59) و `typecheck` PASS |
+| **ENG-12** | Logging / Privacy / DB Pool | **MEDIUM** | `src/lib/logging/logger.ts`، `src/lib/db.ts`، `src/services/auth/auth.service.ts` | نبود شنونده خطای `pg.Pool`؛ نبود سانسور مبتنی بر الگو روی پیام خطاها؛ باقی ماندن `AuditLog.actorEmail` پس از حذف حساب. | افزودن `pool.on("error")`، سانسور الگوهای `postgresql://`/`Bearer`/`AIza`/`gsk_`/`re_`/JWT در لاگر، و پاکسازی `actorEmail` در تراکنش حذف حساب. | **اصلاح شد** | تست واحد + تست DB واقعی PASS |
+| **ENG-13** | Idempotency Concurrency | **MEDIUM** | `src/lib/security/idempotency.ts` | تلاش همزمان برای ایجاد مجدد رکورد Idempotency منقضی‌شده می‌توانست خطای P2002 (500) تولید کند. | قرار دادن بازسازی رکورد در `try/catch` و بازگشت امن در برخورد P2002. | **اصلاح شد** | `npm test` + `typecheck` PASS |
+| **ENG-14** | AI & Timer Limitations | **MEDIUM** | `src/lib/ai/provider.ts`، `interview.service.ts`، `usage.service.ts` | نبود Failover در `createAIStream`؛ اجرای `unpdf` روی Event Loop اصلی؛ نبود سخت‌گیری تایمر ۱۰-۴۵ دقیقه‌ای در سرور (سرور ۲۴ ساعت را اعمال می‌کند)؛ نبود ثبت هزینه ترجمه گزارش در `UsageLedger`؛ رقابت جزئی در سهمیه روزانه تحت Read Committed. | ثبت شده در `docs/KNOWN_ISSUES.md` و لیست اولویت B (بهبود زودهنگام). | **باز (مستندسازی شد)** | بررسی کد تایید شد |
+| **ENG-15** | Observability & CI/CD | **MEDIUM** | `.github/workflows/ci.yml` | نبود Sentry/APM و Uptime Monitoring؛ CI فاقد اجرای تست یکپارچه‌سازی Postgres و Playwright E2E است؛ `npm audit` به دلیل آفلاین بودن اجرا نشد. | ثبت شده در بلاکرها و Runbook. | **باز** | بررسی CI و اجرای محلی تایید شد |
 
 ---
 
-## 5. Missing Infrastructure & GDPR Compliance
+## ۳. وضعیت کارایی، مقیاس‌پذیری و وابستگی‌ها
 
-| Feature | Classification | Source Files | Audit Findings & Fixes Applied | Remaining Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **User Data Export (GDPR)** | `IMPLEMENTED_NOT_VERIFIED` | `src/app/api/user/export/route.ts`, `src/services/auth/auth.service.ts`, `src/features/settings/settings-view.tsx` | **Defect Found:** Missing.<br>**Fix Applied:** Implemented rate-limited `GET /api/user/export` returning full JSON export (excluding password hashes & OAuth tokens) + button in `/settings`. | Requires live DB to run full export smoke test. |
-| **Permanent Account Deletion** | `IMPLEMENTED_NOT_VERIFIED` | `src/app/api/user/account/route.ts`, `src/services/auth/auth.service.ts`, `src/features/settings/settings-view.tsx` | **Defect Found:** Missing.<br>**Fix Applied:** Implemented password-confirmed + `"DELETE"`-confirmed `DELETE /api/user/account` that removes private Supabase Storage resume files and cascades DB deletion + confirmation Dialog in `/settings`. | Requires live DB & Supabase Storage for end-to-end verification. |
-| **Privacy & Data Retention Policy** | `VERIFIED` | `docs/security/PRIVACY_AND_RETENTION.md` | Documented data minimization, external AI processing disclosure, retention periods, export, and deletion workflows. | Should be linked from a dedicated `/privacy` marketing route before commercial launch. |
-| **CI/CD & Dependency Scanning** | `VERIFIED` | `.github/workflows/ci.yml` | Added `npm audit --audit-level=critical` to GitHub Actions alongside `db:generate`, `typecheck`, `lint`, `test`, and `build`. | See `PRODUCTION_READINESS.md` for upstream Prisma 7 `effect` advisory (`GHSA-7589-6fvf-x4pw`). |
-| **External Error & APM Monitoring (Sentry/OTel)** | `MISSING` | `src/lib/logging/logger.ts` | Structured JSON server logging with secret redaction and request correlation IDs is implemented. | External SaaS error tracking (e.g., Sentry DSN) is not yet connected (no credentials supplied). |
-
----
-
-## 6. Automated Verification Results Summary
-
-| Check | Command | Result | Evidence |
-| :--- | :--- | :--- | :--- |
-| Prisma Schema & Client | `npx prisma generate` | `VERIFIED` (PASS) | Prisma Client `7.10.1` generated cleanly |
-| TypeScript Strict Mode | `npm run typecheck` | `VERIFIED` (PASS) | 0 errors |
-| ESLint (Next 16 + React 19) | `npm run lint` | `VERIFIED` (PASS) | 0 errors, 0 warnings |
-| Unit, Calibration, PDF & Security Tests | `npm test` | `VERIFIED` (PASS) | **7 test files, 37/37 tests passed** |
-| Production Build | `npm run build` | `VERIFIED` (PASS) | Next.js 16.5.1 Turbopack + Cache Components (**32/32 routes**) |
-| Live Production HTTP & Security Header Smoke Probe | `next start` + Node HTTP probe | `VERIFIED` (PASS) | Caught & fixed `blocking-prerender-crypto` in `getCurrentUser()` via `await connection()`; re-verified 0 stderr, `CSP=true`, `X-Frame-Options=DENY`, `X-Content-Type-Options=nosniff`, `X-Request-Id=true`, and `401` on `/api/dashboard`, `/api/user/export`, `/api/evaluation/fake-id/pdf` |
-| Live DB Integration Tests | `npx prisma migrate deploy` | `BLOCKED` | Network timeout `P1001` reaching `aws-1-eu-west-1.pooler.supabase.com:5432` |
+- **کوئری‌های دیتابیس:** از `select` صریح و ایندکس‌های مناسب در اسکیما استفاده شده است. `pg.Pool` با سقف ۱۰ اتصال و مدیریت خطای اتصال پیکربندی شده است. برای Production روی Serverless (مثل Vercel) استفاده از Connection Pooler خارجی (مانند Supabase Transaction Pooler روی پورت 6543) الزامی است.
+- **سنجش کارایی واقعی (Core Web Vitals / Lighthouse):** به دلیل شکست `next build` ناشی از عدم دسترسی شبکه به `fonts.gstatic.com`، اجرای بیلد Production و اندازه‌گیری واقعی LCP/INP/CLS با Lighthouse انجام **نشد** و به عنوان مورد تاییدنشده (Unverified) گزارش می‌شود.
+- **وابستگی‌ها:**
+  - `npm audit`: به دلیل نبود دسترسی به `registry.npmjs.org` در محیط ممیزی اجرا نشد و **باید پیش از دیپلوی اجرا شود**.
+  - پکیج بلااستفاده: `arabic-persian-reshaper@^1.0.1` در `package.json` وجود دارد اما در کد استفاده نشده است.
+  - پکیج بتا: `next-auth@5.0.0-beta.32` (پیشنهاد رصد نسخه پایدار).

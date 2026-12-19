@@ -1,4 +1,4 @@
-import { resetPasswordSchema } from "@/validators";
+import { resetPasswordSchema, resolveValidationErrorCode } from "@/validators";
 import { resetPasswordWithToken } from "@/services/auth/auth.service";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
@@ -7,7 +7,7 @@ import {
   apiSuccess,
   createRequestId,
 } from "@/lib/utils/api-response";
-import { ERROR_CODES } from "@/constants";
+import type { ErrorCode } from "@/constants";
 
 export async function POST(request: Request) {
   const requestId = createRequestId();
@@ -18,8 +18,9 @@ export async function POST(request: Request) {
     const body: unknown = await request.json().catch(() => null);
     const parsed = resetPasswordSchema.safeParse(body);
     if (!parsed.success) {
+      const code = resolveValidationErrorCode(parsed.error) as ErrorCode;
       throw new AppError(
-        ERROR_CODES.VALIDATION_ERROR,
+        code,
         parsed.error.issues[0]?.message ?? "Invalid password reset input.",
         400,
       );

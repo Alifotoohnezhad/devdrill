@@ -11,13 +11,21 @@ import { getServerEnv } from "@/config/environment";
 import { normalizeEmail } from "@/lib/security/sanitize";
 import { loginSchema } from "@/validators";
 import { recordAuditLog } from "@/services/auth/audit.service";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   AppError,
   isDatabaseConnectivityError,
 } from "@/lib/utils/api-response";
 import { ERROR_CODES, type ErrorCode } from "@/constants";
+import {
+  getSessionCookieConfig,
+  SESSION_MAX_AGE_SECONDS,
+} from "@/lib/auth/cookie-config";
 import { logger } from "@/lib/logging/logger";
+
+// Constant-time dummy hash used when a user does not exist so login response timing does not leak email existence
+const DUMMY_BCRYPT_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKcEeO7e.6pG2M5vQ6n2z6u8qG5y8kK6oH1uW";
 
 class AuthCredentialError extends CredentialsSignin {
   code: string;
@@ -53,8 +61,7 @@ function buildProviders(): Provider[] {
         }
 
         const email = normalizeEmail(parsed.data.email);
-        const forwarded = request?.headers?.get("x-forwarded-for");
-        const ip = forwarded?.split(",")[0]?.trim() || "local";
+        const ip = request ? getClientIp(request) : "local";
 
         try {
           await enforceRateLimit("auth:login", `${ip}:${email}`);
@@ -94,6 +101,8 @@ function buildProviders(): Provider[] {
         }
 
         if (!user || !user.passwordHash) {
+          // Equalize bcrypt work factor to mitigate email enumeration via response timing
+          await bcrypt.compare(parsed.data.password, DUMMY_BCRYPT_HASH).catch(() => false);
           await recordAuditLog({
             action: "AUTH_LOGIN_FAILURE",
             actorEmail: email,
@@ -172,13 +181,19 @@ function buildProviders(): Provider[] {
   return providers;
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
-  adapter: isDatabaseConfigured() ? PrismaAdapter(getPrisma()) : undefined,
-  session: {
-    strategy: "jwt",
-    maxAge: 7 * 24 * 60 * 60, // 7 days
-  },
-  trustHost: true,
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  const isProd = process.env.NODE_ENV === "production";
+  const sessionCookie = getSessionCookieConfig(isProd);
+  return {
+    adapter: isDatabaseConfigured() ? PrismaAdapter(getPrisma()) : undefined,
+    session: {
+      strategy: "jwt",
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    },
+    cookies: {
+      sessionToken: sessionCookie,
+    },
+    trustHost: true,
   pages: {
     signIn: "/login",
     error: "/login",
@@ -197,9 +212,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
               where: { id: user.id },
               select: { sessionVersion: true },
             });
-            token.sessionVersion = dbUser?.sessionVersion ?? 1;
+            if (!dbUser) return null;
+            token.sessionVersion = dbUser.sessionVersion;
           } catch {
-            token.sessionVersion = 1;
+            return null;
           }
         }
         return token;
@@ -262,4 +278,5 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
         .catch(() => undefined);
     },
   },
-}));
+  };
+});

@@ -34,12 +34,16 @@ export async function GET() {
     await prisma.$queryRaw`SELECT 1`;
     const dbLatencyMs = Date.now() - startedAt;
 
+    const prodConfigReady =
+      process.env.NODE_ENV !== "production" ||
+      (integrations.authSecret && integrations.appUrlValidForProd);
+
     return NextResponse.json(
       {
-        success: true,
-        status: "ok",
+        success: prodConfigReady,
+        status: prodConfigReady ? "ok" : "degraded",
         liveness: "ok",
-        readiness: "ready",
+        readiness: prodConfigReady ? "ready" : "not_ready",
         service: "devdrill",
         database: "connected",
         dbLatencyMs,
@@ -48,10 +52,17 @@ export async function GET() {
           oauthConfigured: integrations.githubOAuth || integrations.googleOAuth,
           storageConfigured: integrations.supabaseStorage,
           distributedRedisRateLimit: integrations.upstashRateLimit,
+          emailConfigured: integrations.resendEmail,
         },
         requestId,
       },
-      { status: 200, headers: { "X-Request-Id": requestId } },
+      {
+        status: prodConfigReady ? 200 : 503,
+        headers: {
+          "X-Request-Id": requestId,
+          "Cache-Control": "no-store",
+        },
+      },
     );
   } catch {
     return NextResponse.json(

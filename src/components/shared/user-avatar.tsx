@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { getSafeAvatarImageUrl } from "@/lib/security/sanitize";
 
 function getInitials(name?: string | null): string {
   if (!name) return "DD";
@@ -21,11 +22,12 @@ export function UserAvatar({
   size?: number;
   className?: string;
 }) {
-  if (image) {
+  const safeImage = getSafeAvatarImageUrl(image);
+  if (safeImage) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={image}
+        src={safeImage}
         alt={name ?? "User avatar"}
         width={size}
         height={size}

@@ -9,6 +9,7 @@ import { AppError } from "@/lib/utils/api-response";
 import { ERROR_CODES } from "@/constants";
 import { isDomainId } from "@/config/domains";
 import { recordAuditLog } from "@/services/auth/audit.service";
+import { resolveUserAvatarUrl } from "@/services/storage/storage.service";
 import type { DomainId, UserProfileDTO } from "@/types";
 
 const GUEST_COOKIE_NAME = "devdrill_guest_id";
@@ -78,9 +79,9 @@ export const getCurrentUser = cache(
 
     if (!user) return null;
 
-    // Reject revoked JWTs whose sessionVersion no longer matches PostgreSQL
+    // Fail-closed: reject JWTs missing sessionVersion or whose sessionVersion no longer matches PostgreSQL
     if (
-      typeof session.user.sessionVersion === "number" &&
+      typeof session.user.sessionVersion !== "number" ||
       session.user.sessionVersion !== user.sessionVersion
     ) {
       return null;
@@ -90,11 +91,13 @@ export const getCurrentUser = cache(
       ? user.primaryDomain
       : "fullstack";
 
+    const resolvedImage = await resolveUserAvatarUrl(user.id, user.image);
+
     return {
       id: user.id,
       name: user.name,
       email: user.email,
-      image: user.image,
+      image: resolvedImage,
       primaryDomain,
       language: user.language,
       theme: user.theme,

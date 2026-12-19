@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { getLocalizedErrorMessage } from "@/lib/i18n/errors";
+import { getSafeActionHref } from "@/lib/security/sanitize";
 import { registerSchema, resolveValidationErrorCode } from "@/validators";
 import type { DomainId } from "@/types";
 
@@ -77,8 +78,9 @@ export function RegisterForm({ embedded = false }: { embedded?: boolean }) {
 
       toast({ title: dict.auth.registerSuccess, variant: "success" });
 
-      if (data.data?.devVerificationUrl) {
-        setDevVerifyUrl(data.data.devVerificationUrl);
+      const safeVerifyUrl = getSafeActionHref(data.data?.devVerificationUrl);
+      if (safeVerifyUrl) {
+        setDevVerifyUrl(safeVerifyUrl);
         setLoading(false);
         return;
       }

@@ -7,7 +7,10 @@ import { AppError } from "@/lib/utils/api-response";
 import { ERROR_CODES } from "@/constants";
 import { normalizeEmail } from "@/lib/security/sanitize";
 import { recordAuditLog } from "@/services/auth/audit.service";
-import { deletePrivateFile } from "@/services/storage/storage.service";
+import {
+  deletePrivateFile,
+  extractSupabaseAvatarPath,
+} from "@/services/storage/storage.service";
 import { logger } from "@/lib/logging/logger";
 import type { DomainId, Locale } from "@/types";
 
@@ -59,15 +62,21 @@ async function deliverAuthEmail(params: {
     });
 
     if (!res.ok) {
-      logger.warn(params.operation, "Email provider returned non-OK status", {
-        metadata: { status: res.status },
+      logger.error(params.operation, "Email provider returned non-OK status", {
+        metadata: {
+          status: res.status,
+          recipientDomain: params.to.split("@")[1] ?? "unknown",
+        },
       });
       return { deliveredViaProvider: false };
     }
     return { deliveredViaProvider: true };
   } catch (error) {
     logger.error(params.operation, "Email provider request failed", {
-      metadata: { error },
+      metadata: {
+        error,
+        recipientDomain: params.to.split("@")[1] ?? "unknown",
+      },
     });
     return { deliveredViaProvider: false };
   }
@@ -147,7 +156,7 @@ export async function registerUser(input: {
   const env = getServerEnv();
   const verifyUrl = `${env.NEXT_PUBLIC_APP_URL}/verify-email?token=${rawVerificationToken}`;
 
-  await deliverAuthEmail({
+  const emailDelivery = await deliverAuthEmail({
     to: email,
     subject: "Verify your DevDrill email",
     text: `Welcome to DevDrill! Verify your email address here: ${verifyUrl}`,
@@ -165,6 +174,9 @@ export async function registerUser(input: {
   return {
     user,
     verificationRequired: true,
+    ...(env.RESEND_API_KEY && !emailDelivery.deliveredViaProvider
+      ? { emailDeliveryFailed: true }
+      : {}),
     ...(env.NODE_ENV !== "production" && !env.RESEND_API_KEY
       ? { devVerificationUrl: verifyUrl }
       : {}),
@@ -193,13 +205,22 @@ export async function resendEmailVerification(params: {
   const tokenHash = hashToken(rawToken);
   const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-  await prisma.verificationToken.create({
-    data: {
-      identifier: email,
-      token: tokenHash,
-      type: "EMAIL_VERIFICATION",
-      expires,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.verificationToken.deleteMany({
+      where: {
+        identifier: email,
+        type: "EMAIL_VERIFICATION",
+        usedAt: null,
+      },
+    });
+    await tx.verificationToken.create({
+      data: {
+        identifier: email,
+        token: tokenHash,
+        type: "EMAIL_VERIFICATION",
+        expires,
+      },
+    });
   });
 
   const env = getServerEnv();
@@ -269,10 +290,23 @@ export async function verifyEmailWithToken(rawToken: string) {
   }
 
   const user = await prisma.$transaction(async (tx) => {
-    await tx.verificationToken.update({
-      where: { id: record.id },
+    // Atomic single-use claim prevents TOCTOU concurrent replay
+    const claimed = await tx.verificationToken.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        expires: { gt: now },
+      },
       data: { usedAt: now },
     });
+
+    if (claimed.count !== 1) {
+      throw new AppError(
+        ERROR_CODES.INVALID_TOKEN,
+        "Verification token is invalid or expired.",
+        400,
+      );
+    }
 
     return tx.user.update({
       where: { email: record.identifier },
@@ -311,13 +345,22 @@ export async function requestPasswordReset(params: {
   const tokenHash = hashToken(rawToken);
   const expires = new Date(Date.now() + 60 * 60 * 1000);
 
-  await prisma.verificationToken.create({
-    data: {
-      identifier: email,
-      token: tokenHash,
-      type: "PASSWORD_RESET",
-      expires,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.verificationToken.deleteMany({
+      where: {
+        identifier: email,
+        type: "PASSWORD_RESET",
+        usedAt: null,
+      },
+    });
+    await tx.verificationToken.create({
+      data: {
+        identifier: email,
+        token: tokenHash,
+        type: "PASSWORD_RESET",
+        expires,
+      },
+    });
   });
 
   const env = getServerEnv();
@@ -376,10 +419,23 @@ export async function resetPasswordWithToken(params: {
   const passwordHash = await bcrypt.hash(params.newPassword, BCRYPT_ROUNDS);
 
   const user = await prisma.$transaction(async (tx) => {
-    await tx.verificationToken.update({
-      where: { id: record.id },
+    // Atomic single-use claim prevents concurrent password-reset token replay
+    const claimed = await tx.verificationToken.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        expires: { gt: now },
+      },
       data: { usedAt: now },
     });
+
+    if (claimed.count !== 1) {
+      throw new AppError(
+        ERROR_CODES.INVALID_TOKEN,
+        "Password recovery link is invalid or has expired.",
+        400,
+      );
+    }
 
     // Increment sessionVersion so ALL existing JWT cookies are invalidated immediately
     const updated = await tx.user.update({
@@ -543,11 +599,68 @@ export async function exportUserData(userId: string) {
     prisma.interviewSession.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: {
-        questions: { orderBy: { orderIndex: "asc" } },
-        messages: { orderBy: { orderIndex: "asc" } },
+      select: {
+        id: true,
+        domain: true,
+        secondaryDomains: true,
+        techStack: true,
+        targetLevel: true,
+        assessedLevel: true,
+        mode: true,
+        status: true,
+        language: true,
+        questionCount: true,
+        durationSeconds: true,
+        assistedWithHints: true,
+        hintsUsedCount: true,
+        focusTopics: true,
+        startedAt: true,
+        completedAt: true,
+        createdAt: true,
+        questions: {
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            questionText: true,
+            questionType: true,
+            difficulty: true,
+            topic: true,
+            orderIndex: true,
+            createdAt: true,
+          },
+        },
+        messages: {
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            codeSnippet: true,
+            orderIndex: true,
+            createdAt: true,
+          },
+        },
         report: {
-          include: {
+          select: {
+            id: true,
+            overallScore: true,
+            assessedLevel: true,
+            confidence: true,
+            levelSummary: true,
+            nextLevelAdvice: true,
+            technicalAccuracy: true,
+            problemSolving: true,
+            codeQuality: true,
+            communication: true,
+            strengths: true,
+            weakTopics: true,
+            evidence: true,
+            recommendedNextSkills: true,
+            practiceRecommendations: true,
+            questionReviews: true,
+            assistedWithHints: true,
+            evaluationVersion: true,
+            createdAt: true,
             questionEvaluations: { orderBy: { questionIndex: "asc" } },
           },
         },
@@ -597,6 +710,7 @@ export async function deleteUserAccount(params: {
     select: {
       id: true,
       email: true,
+      image: true,
       passwordHash: true,
       resumes: { select: { filePath: true } },
     },
@@ -624,12 +738,20 @@ export async function deleteUserAccount(params: {
     }
   }
 
-  // Delete all private resume files from object storage first
+  // Delete all private resume files and private avatar object from storage first
   for (const resume of user.resumes) {
     await deletePrivateFile({
       bucket: "resumes",
       userId: user.id,
       filePath: resume.filePath,
+    });
+  }
+  const avatarPath = extractSupabaseAvatarPath(user.image);
+  if (avatarPath) {
+    await deletePrivateFile({
+      bucket: "avatars",
+      userId: user.id,
+      filePath: avatarPath,
     });
   }
 
@@ -639,6 +761,11 @@ export async function deleteUserAccount(params: {
     });
     await tx.idempotencyKey.deleteMany({
       where: { userId: user.id },
+    });
+    // Scrub personal email PII from historical audit records while keeping anonymous security telemetry
+    await tx.auditLog.updateMany({
+      where: { OR: [{ userId: user.id }, { actorEmail: user.email }] },
+      data: { actorEmail: null },
     });
     await tx.user.delete({
       where: { id: user.id },

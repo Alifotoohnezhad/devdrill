@@ -31,6 +31,40 @@ export function isStorageConfigured(): boolean {
   return Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
+export const SUPABASE_AVATAR_PREFIX = "supabase-avatar://";
+
+export function extractSupabaseAvatarPath(
+  storedImage: string | null | undefined,
+): string | null {
+  if (!storedImage || !storedImage.startsWith(SUPABASE_AVATAR_PREFIX)) {
+    return null;
+  }
+  const filePath = storedImage.slice(SUPABASE_AVATAR_PREFIX.length).trim();
+  return filePath.length > 0 ? filePath : null;
+}
+
+/**
+ * Resolves a user's stored avatar value into a displayable URL.
+ * Private Supabase avatar keys (`supabase-avatar://<path>`) are exchanged on demand
+ * for fresh 1-hour signed URLs instead of persisting expiring URLs in the database.
+ */
+export async function resolveUserAvatarUrl(
+  userId: string,
+  storedImage: string | null | undefined,
+): Promise<string | null> {
+  if (!storedImage) return null;
+  const avatarPath = extractSupabaseAvatarPath(storedImage);
+  if (!avatarPath) {
+    return storedImage;
+  }
+  return createShortLivedSignedUrl({
+    bucket: "avatars",
+    userId,
+    filePath: avatarPath,
+    expiresInSeconds: 60 * 60,
+  });
+}
+
 /**
  * Generates a strict user-scoped storage path to prevent path traversal or cross-user access.
  */

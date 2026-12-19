@@ -1,3 +1,4 @@
+import { signOut } from "@/lib/auth/auth";
 import { requireUser } from "@/lib/auth/session";
 import { changePasswordSchema, resolveValidationErrorCode } from "@/validators";
 import { changeUserPassword } from "@/services/auth/auth.service";
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
     const user = await requireUser();
-    await enforceRateLimit("profile:update", `pw:${user.id}`);
+    await enforceRateLimit("auth:password-change", `pw:${user.id}`);
 
     const body: unknown = await request.json().catch(() => null);
     const parsed = changePasswordSchema.safeParse(body);
@@ -31,7 +32,10 @@ export async function POST(request: Request) {
       userAgent: request.headers.get("user-agent"),
     });
 
-    return apiSuccess(result, 200, requestId);
+    // Clear the now-revoked JWT session cookie immediately so the user re-authenticates cleanly
+    await signOut({ redirect: false }).catch(() => undefined);
+
+    return apiSuccess({ ...result, requiresReauth: true }, 200, requestId);
   } catch (error) {
     return apiError(error, requestId, "Failed to update password.");
   }

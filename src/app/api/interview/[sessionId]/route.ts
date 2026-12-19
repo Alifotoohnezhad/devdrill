@@ -72,6 +72,9 @@ export async function DELETE(
   const requestId = createRequestId();
   try {
     const actor = await resolveActor(true);
+    const rateId = actor.kind === "user" ? actor.userId : actor.guestTokenHash;
+    await enforceRateLimit("interview:delete", rateId);
+
     const { sessionId } = await context.params;
     const result = await cancelInterviewSession(sessionId, actor);
     return apiSuccess(result, 200, requestId);

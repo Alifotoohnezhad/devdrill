@@ -5,26 +5,61 @@ export type LogLevel = "info" | "warn" | "error";
 const REDACTED_KEYS = new Set([
   "password",
   "passwordhash",
+  "currentpassword",
+  "newpassword",
   "token",
+  "sessiontoken",
   "accesstoken",
   "refreshtoken",
+  "id_token",
   "secret",
+  "auth_secret",
   "authorization",
   "cookie",
+  "set-cookie",
   "apikey",
+  "api_key",
   "gemini_api_key",
   "groq_api_key",
+  "resend_api_key",
+  "supabase_service_role_key",
+  "upstash_redis_rest_token",
+  "database_url",
+  "direct_url",
   "extractedtext",
   "rawtext",
+  "codesnippet",
+  "email",
+  "actoremail",
 ]);
 
-function sanitizeLogValue(value: unknown, depth = 0): unknown {
+const SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
+  /postgres(?:ql)?:\/\/[^\s"'`]+/gi,
+  /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
+  /\bAIza[0-9A-Za-z_-]{20,}\b/g,
+  /\bgsk_[0-9A-Za-z_-]{20,}\b/g,
+  /\bre_[0-9A-Za-z_-]{16,}\b/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+];
+
+export function redactSensitiveString(input: string): string {
+  let out = input;
+  for (const pattern of SENSITIVE_VALUE_PATTERNS) {
+    out = out.replace(pattern, "[REDACTED]");
+  }
+  if (out.length > 500) {
+    return `${out.slice(0, 500)}...[truncated]`;
+  }
+  return out;
+}
+
+export function sanitizeLogValue(value: unknown, depth = 0): unknown {
   if (depth > 4) return "[max-depth]";
   if (value === null || value === undefined) return value;
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: value.message,
+      message: redactSensitiveString(value.message),
     };
   }
   if (Array.isArray(value)) {
@@ -41,8 +76,8 @@ function sanitizeLogValue(value: unknown, depth = 0): unknown {
     }
     return out;
   }
-  if (typeof value === "string" && value.length > 500) {
-    return `${value.slice(0, 500)}...[truncated]`;
+  if (typeof value === "string") {
+    return redactSensitiveString(value);
   }
   return value;
 }

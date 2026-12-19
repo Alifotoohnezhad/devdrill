@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { paginationQuerySchema } from "@/validators";
 import {
   getUserDashboardData,
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
   const requestId = createRequestId();
   try {
     const user = await requireUser();
+    await enforceRateLimit("dashboard:read", user.id);
     const { searchParams } = new URL(request.url);
     const parsed = paginationQuerySchema.safeParse({
       page: searchParams.get("page") ?? 1,

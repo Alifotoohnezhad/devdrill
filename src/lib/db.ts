@@ -15,16 +15,28 @@ function createPrismaClient(): PrismaClient {
     );
   }
 
-  const pool =
-    globalForPrisma.pgPool ??
-    new Pool({
+  if (!globalForPrisma.pgPool) {
+    const newPool = new Pool({
       connectionString,
       max: 10,
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
     });
+    newPool.on("error", (err) => {
+      console.error(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          level: "error",
+          operation: "db.pool",
+          message: "Unexpected idle PostgreSQL client error",
+          errorName: err?.name ?? "Error",
+        }),
+      );
+    });
+    globalForPrisma.pgPool = newPool;
+  }
 
-  globalForPrisma.pgPool = pool;
+  const pool = globalForPrisma.pgPool;
   const adapter = new PrismaPg(pool);
   return new PrismaClient({ adapter });
 }

@@ -4,6 +4,9 @@ import { getServerEnv } from "@/config/environment";
 import { detectImageMimeFromBytes } from "@/lib/security/sanitize";
 import {
   createShortLivedSignedUrl,
+  deletePrivateFile,
+  extractSupabaseAvatarPath,
+  SUPABASE_AVATAR_PREFIX,
   uploadPrivateFile,
 } from "@/services/storage/storage.service";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -59,29 +62,47 @@ export async function POST(request: Request) {
       bytes,
     });
 
-    let imageUrl: string;
+    const prisma = getPrisma();
+    const existingUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { image: true },
+    });
+    const previousAvatarPath = extractSupabaseAvatarPath(existingUser?.image);
+
+    let storedImageValue: string;
+    let displayImageUrl: string;
     if (uploaded.persistedInSupabase) {
+      // Persist the durable object key rather than an expiring signed URL
+      storedImageValue = `${SUPABASE_AVATAR_PREFIX}${uploaded.filePath}`;
       const signed = await createShortLivedSignedUrl({
         bucket: "avatars",
         userId: user.id,
         filePath: uploaded.filePath,
-        expiresInSeconds: 60 * 60 * 24 * 7,
+        expiresInSeconds: 60 * 60,
       });
-      imageUrl =
+      displayImageUrl =
         signed ??
         `data:${detectedMime};base64,${Buffer.from(bytes).toString("base64")}`;
     } else {
       // Safe validated base64 data URI when Supabase Storage is not configured yet
-      imageUrl = `data:${detectedMime};base64,${Buffer.from(bytes).toString("base64")}`;
+      storedImageValue = `data:${detectedMime};base64,${Buffer.from(bytes).toString("base64")}`;
+      displayImageUrl = storedImageValue;
     }
 
-    const prisma = getPrisma();
     await prisma.user.update({
       where: { id: user.id },
-      data: { image: imageUrl },
+      data: { image: storedImageValue },
     });
 
-    return apiSuccess({ image: imageUrl }, 200, requestId);
+    if (previousAvatarPath && previousAvatarPath !== uploaded.filePath) {
+      await deletePrivateFile({
+        bucket: "avatars",
+        userId: user.id,
+        filePath: previousAvatarPath,
+      });
+    }
+
+    return apiSuccess({ image: displayImageUrl }, 200, requestId);
   } catch (error) {
     return apiError(error, requestId, "Failed to upload avatar.");
   }
@@ -91,11 +112,27 @@ export async function DELETE() {
   const requestId = createRequestId();
   try {
     const user = await requireUser();
+    await enforceRateLimit("profile:update", `avatar-del:${user.id}`);
     const prisma = getPrisma();
+    const existingUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { image: true },
+    });
+    const previousAvatarPath = extractSupabaseAvatarPath(existingUser?.image);
+
     await prisma.user.update({
       where: { id: user.id },
       data: { image: null },
     });
+
+    if (previousAvatarPath) {
+      await deletePrivateFile({
+        bucket: "avatars",
+        userId: user.id,
+        filePath: previousAvatarPath,
+      });
+    }
+
     return apiSuccess({ image: null }, 200, requestId);
   } catch (error) {
     return apiError(error, requestId, "Failed to remove avatar.");

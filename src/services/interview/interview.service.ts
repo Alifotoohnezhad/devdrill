@@ -331,9 +331,61 @@ export async function getInterviewSessionDetails(
 
   const full = await prisma.interviewSession.findUnique({
     where: { id: sessionId },
-    include: {
-      questions: { orderBy: { orderIndex: "asc" } },
-      messages: { orderBy: { orderIndex: "asc" } },
+    select: {
+      id: true,
+      userId: true,
+      resumeId: true,
+      parentSessionId: true,
+      domain: true,
+      secondaryDomains: true,
+      selectedSpecializationSlug: true,
+      selectedLanguages: true,
+      selectedSkillsByDomain: true,
+      domainWeights: true,
+      techStack: true,
+      targetLevel: true,
+      assessedLevel: true,
+      mode: true,
+      status: true,
+      language: true,
+      questionCount: true,
+      durationSeconds: true,
+      currentQuestionIndex: true,
+      assistedWithHints: true,
+      hintsUsedCount: true,
+      focusTopics: true,
+      startedAt: true,
+      completedAt: true,
+      expiresAt: true,
+      createdAt: true,
+      updatedAt: true,
+      questions: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          sessionId: true,
+          questionText: true,
+          questionType: true,
+          difficulty: true,
+          topic: true,
+          orderIndex: true,
+          createdAt: true,
+        },
+      },
+      messages: {
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          sessionId: true,
+          questionId: true,
+          role: true,
+          content: true,
+          codeSnippet: true,
+          metadata: true,
+          orderIndex: true,
+          createdAt: true,
+        },
+      },
       report: { select: { id: true, overallScore: true, assessedLevel: true } },
     },
   });
@@ -557,15 +609,19 @@ export async function submitAnswerAndPrepareStream(params: {
                   },
                 })
                 .catch(() => undefined);
-            }
 
-            await finalizeUsage({
-              ledgerId,
-              provider: usage.provider,
-              model: usage.model,
-              inputTokens: usage.inputTokens,
-              outputTokens: usage.outputTokens,
-            });
+              await finalizeUsage({
+                ledgerId,
+                provider: usage.provider,
+                model: usage.model,
+                inputTokens: usage.inputTokens,
+                outputTokens: usage.outputTokens,
+              });
+            } else {
+              await refundUsage(ledgerId);
+            }
+          } catch {
+            await refundUsage(ledgerId);
           } finally {
             await releaseLock();
           }
@@ -670,6 +726,7 @@ export async function syncInterviewProgress(params: {
   durationSeconds: number;
 }) {
   const session = await assertSessionAccess(params.sessionId, params.actor);
+  await enforceSessionNotExpired(session);
   if (session.status !== "IN_PROGRESS") {
     return { id: session.id, durationSeconds: session.durationSeconds, status: session.status };
   }

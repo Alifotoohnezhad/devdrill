@@ -54,13 +54,24 @@ export function getServerEnv(): ServerEnv {
   return cachedEnv;
 }
 
+const PLACEHOLDER_SECRET_RE =
+  /replace-with|placeholder|changeme|example|your-secret|dev-secret|test-secret/i;
+
+export function isAuthSecretStrong(secret: string | undefined): boolean {
+  if (!secret || secret.trim().length < 32) return false;
+  return !PLACEHOLDER_SECRET_RE.test(secret);
+}
+
 export function getIntegrationStatus() {
   const env = getServerEnv();
   return {
     database: Boolean(env.DATABASE_URL),
-    authSecret: Boolean(
-      env.AUTH_SECRET && !env.AUTH_SECRET.includes("replace-with"),
-    ),
+    authSecret: isAuthSecretStrong(env.AUTH_SECRET),
+    appUrlValidForProd:
+      env.NODE_ENV !== "production" ||
+      (!env.NEXT_PUBLIC_APP_URL.includes("localhost") &&
+        !env.NEXT_PUBLIC_APP_URL.includes("127.0.0.1") &&
+        env.NEXT_PUBLIC_APP_URL.startsWith("https://")),
     githubOAuth: Boolean(env.AUTH_GITHUB_ID && env.AUTH_GITHUB_SECRET),
     googleOAuth: Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET),
     geminiAI: Boolean(env.GEMINI_API_KEY),
