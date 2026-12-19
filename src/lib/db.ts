@@ -7,6 +7,17 @@ const globalForPrisma = globalThis as unknown as {
   pgPool: Pool | undefined;
 };
 
+function stripSslModeParam(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.delete("sslmode");
+    parsed.searchParams.delete("uselibpqcompat");
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 function createPrismaClient(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -22,7 +33,9 @@ function createPrismaClient(): PrismaClient {
       connectionString.includes("::1");
 
     const newPool = new Pool({
-      connectionString,
+      connectionString: isLocalDb
+        ? connectionString
+        : stripSslModeParam(connectionString),
       max: 10,
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,

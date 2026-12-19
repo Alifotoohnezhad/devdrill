@@ -23,8 +23,20 @@ async function seedTaxonomy() {
     connectionString.includes("127.0.0.1") ||
     connectionString.includes("::1");
 
+  let poolConnectionString = connectionString;
+  if (!isLocalDb) {
+    try {
+      const parsed = new URL(connectionString);
+      parsed.searchParams.delete("sslmode");
+      parsed.searchParams.delete("uselibpqcompat");
+      poolConnectionString = parsed.toString();
+    } catch {
+      poolConnectionString = connectionString;
+    }
+  }
+
   const pool = new Pool({
-    connectionString,
+    connectionString: poolConnectionString,
     connectionTimeoutMillis: 15_000,
     ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
   });
