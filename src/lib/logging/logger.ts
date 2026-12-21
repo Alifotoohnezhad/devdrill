@@ -26,6 +26,7 @@ const REDACTED_KEYS = new Set([
   "upstash_redis_rest_token",
   "database_url",
   "direct_url",
+  "supabase_ca_cert",
   "extractedtext",
   "rawtext",
   "codesnippet",

@@ -1,22 +1,12 @@
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { createPgPool } from "@/lib/db-config";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   pgPool: Pool | undefined;
 };
-
-function stripSslModeParam(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl);
-    parsed.searchParams.delete("sslmode");
-    parsed.searchParams.delete("uselibpqcompat");
-    return parsed.toString();
-  } catch {
-    return rawUrl;
-  }
-}
 
 function createPrismaClient(): PrismaClient {
   const connectionString = process.env.DATABASE_URL;
@@ -27,36 +17,15 @@ function createPrismaClient(): PrismaClient {
   }
 
   if (!globalForPrisma.pgPool) {
-    const isLocalDb =
-      connectionString.includes("localhost") ||
-      connectionString.includes("127.0.0.1") ||
-      connectionString.includes("::1");
-
-    const newPool = new Pool({
-      connectionString: isLocalDb
-        ? connectionString
-        : stripSslModeParam(connectionString),
+    globalForPrisma.pgPool = createPgPool({
+      connectionString,
       max: 10,
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 30_000,
-      ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
     });
-    newPool.on("error", (err) => {
-      console.error(
-        JSON.stringify({
-          timestamp: new Date().toISOString(),
-          level: "error",
-          operation: "db.pool",
-          message: "Unexpected idle PostgreSQL client error",
-          errorName: err?.name ?? "Error",
-        }),
-      );
-    });
-    globalForPrisma.pgPool = newPool;
   }
 
-  const pool = globalForPrisma.pgPool;
-  const adapter = new PrismaPg(pool);
+  const adapter = new PrismaPg(globalForPrisma.pgPool);
   return new PrismaClient({ adapter });
 }
 

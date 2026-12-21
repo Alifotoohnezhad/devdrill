@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/generated/prisma/client";
+import { createPgPool } from "../../src/lib/db-config";
 import { TAXONOMY_CATEGORIES } from "../../src/config/taxonomy/categories";
 import { TAXONOMY_DOMAINS } from "../../src/config/taxonomy/domains";
 import { PROGRAMMING_LANGUAGES } from "../../src/config/taxonomy/languages";
@@ -18,48 +18,26 @@ async function seedTaxonomy() {
     throw new Error("DATABASE_URL or DIRECT_URL must be configured to run seed.");
   }
 
-  const isLocalDb =
-    connectionString.includes("localhost") ||
-    connectionString.includes("127.0.0.1") ||
-    connectionString.includes("::1");
-
-  let poolConnectionString = connectionString;
-  if (!isLocalDb) {
-    try {
-      const parsed = new URL(connectionString);
-      parsed.searchParams.delete("sslmode");
-      parsed.searchParams.delete("uselibpqcompat");
-      poolConnectionString = parsed.toString();
-    } catch {
-      poolConnectionString = connectionString;
-    }
-  }
-
-  const pool = new Pool({
-    connectionString: poolConnectionString,
+  const pool = createPgPool({
+    connectionString,
+    max: 3,
     connectionTimeoutMillis: 15_000,
-    ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+    idleTimeoutMillis: 10_000,
   });
-
-  // Fail fast with a readable error before Prisma error formatting (avoids jiti path.sep crash)
-  try {
-    const check = await pool.query(
-      `SELECT to_regclass('public."DomainCategory"') AS tbl`,
-    );
-    if (!check.rows[0]?.tbl) {
-      throw new Error(
-        'Table "DomainCategory" does not exist yet. Run `npx prisma migrate deploy` first with the same DIRECT_URL.',
-      );
-    }
-  } catch (err) {
-    await pool.end().catch(() => undefined);
-    throw err;
-  }
 
   const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({ adapter });
 
   try {
+    // Fail fast with a clear, non-secret error if migrations have not been applied yet
+    const check = await pool.query(
+      `SELECT to_regclass('public."DomainCategory"') AS tbl`,
+    );
+    if (!check.rows[0]?.tbl) {
+      throw new Error(
+        'Table "DomainCategory" does not exist yet. Run `npx prisma migrate deploy` first with DIRECT_URL.',
+      );
+    }
     // 1. Seed Domain Categories (idempotent upsert)
     const categoryIdBySlug = new Map<string, string>();
     for (const cat of TAXONOMY_CATEGORIES) {
@@ -344,12 +322,18 @@ async function seedTaxonomy() {
 
     console.log("DevDrill Taxonomy Seed Complete:", JSON.stringify(counts, null, 2));
   } finally {
-    await prisma.$disconnect();
-    await pool.end();
+    await prisma.$disconnect().catch(() => undefined);
+    await pool.end().catch(() => undefined);
   }
 }
 
 seedTaxonomy().catch((err) => {
-  console.error("Taxonomy seed failed:", err);
+  const message =
+    err instanceof Error ? err.message : "Unknown taxonomy seed error";
+  const code =
+    err && typeof err === "object" && "code" in err
+      ? ` (code: ${String((err as { code?: unknown }).code)})`
+      : "";
+  console.error(`Taxonomy seed failed: ${message}${code}`);
   process.exit(1);
 });

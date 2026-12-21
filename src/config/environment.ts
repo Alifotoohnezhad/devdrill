@@ -7,6 +7,7 @@ const serverEnvSchema = z.object({
     .default("development"),
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
+  SUPABASE_CA_CERT: z.string().optional(),
   NEXT_PUBLIC_APP_URL: z
     .string()
     .url()
