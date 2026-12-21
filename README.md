@@ -17,6 +17,12 @@
 
 *Full-stack, bilingual (**English LTR / Persian RTL**), dual-theme (**Dark / Light**) SaaS platform built with production security controls, verified PostgreSQL TLS, streaming AI orchestration, and binary PDF reporting.*
 
+<br />
+
+<a href="https://devdrill-one.vercel.app">
+  <img src="public/images/showcase/social-preview.png" alt="DevDrill — AI Technical Interview & Seniority Assessment Platform" width="100%" />
+</a>
+
 </div>
 
 ---
@@ -28,6 +34,25 @@
 Built as a production-grade full-stack engineering showcase—not a thin LLM wrapper—DevDrill implements server-authoritative state machines, verified Root CA TLS to Supabase PostgreSQL, fail-closed JWT session revocation, exact-origin CSRF protection, atomic PostgreSQL rate limiting, idempotency locks, and 84 automated tests.
 
 > **Try it live:** Visit [devdrill-one.vercel.app](https://devdrill-one.vercel.app) — start an instant **Guest Demo** without signing up, or sign in with **Email/Password**, **Google**, or **GitHub**.
+
+---
+
+## Product Showcase
+
+### Smart Multi-Domain Skill Studio & Interview Setup
+Configure Standard or Resume-Based interviews across **25 engineering domains**, **158+ canonical skills**, **8 seniority tiers**, and session duration with persistent multi-domain selections.
+
+![DevDrill Smart Multi-Domain Skill Studio & Interview Setup](public/images/showcase/setup-skill-studio.png)
+
+### Live Streaming Interview Room & Code Editor
+Adaptive AI follow-ups streamed in real time via Groq / Google Gemini, paired with an LTR code snippet editor, live timer & draft persistence across refreshes/disconnects, and transparently disclosed Live Hints.
+
+![DevDrill Live Streaming Interview Room & Code Editor](public/images/showcase/live-interview.png)
+
+### Seniority Calibration Report & Bilingual PDF Export
+Evidence-backed 4-pillar scoring rubric, calibrated seniority tier with confidence rating, question-by-question critique, on-demand EN ↔ FA translation, server-rendered binary PDF export (`pdf-lib` + `Vazirmatn`), and 1-click **Practice Weak Topics**.
+
+![DevDrill Seniority Calibration Report & Bilingual PDF Export](public/images/showcase/evaluation-report.png)
 
 ---
 
