@@ -7,6 +7,40 @@ export function proxy(request: NextRequest) {
     requestHeaders.get("x-request-id") ?? crypto.randomUUID();
   requestHeaders.set("x-request-id", requestId);
 
+  // Redirect deployment-specific Vercel production URLs (e.g. from Vercel's "Visit" button)
+  // to the canonical NEXT_PUBLIC_APP_URL so OAuth redirect_uri and exact-Origin CSRF always match.
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !request.nextUrl.pathname.startsWith("/api/")
+  ) {
+    const canonicalUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+    const reqHost = request.headers
+      .get("host")
+      ?.split(",")[0]
+      ?.trim()
+      .toLowerCase();
+    if (canonicalUrl && reqHost && reqHost.endsWith(".vercel.app")) {
+      try {
+        const canonical = new URL(canonicalUrl);
+        if (
+          canonical.protocol === "https:" &&
+          canonical.host.toLowerCase() !== reqHost
+        ) {
+          const target = new URL(
+            `${request.nextUrl.pathname}${request.nextUrl.search}`,
+            canonical.origin,
+          );
+          const redirectRes = NextResponse.redirect(target, 307);
+          redirectRes.headers.set("X-Request-Id", requestId);
+          return redirectRes;
+        }
+      } catch {
+        // Ignore malformed NEXT_PUBLIC_APP_URL
+      }
+    }
+  }
+
   if (
     isCrossOriginMutationBlocked({
       method: request.method,
