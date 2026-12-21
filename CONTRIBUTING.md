@@ -25,7 +25,7 @@ Thank you for your interest in improving **DevDrill**!
 ## Commit Message Style (Conventional Commits)
 
 Use clear, concise commit messages:
-- `feat(setup): add dynamic tech stack selector for 9 domains`
-- `feat(report): add Junior/Mid/Senior level assessment card`
+- `feat(setup): add multi-domain skill picker across 25 engineering domains`
+- `feat(report): add 8-tier seniority calibration and bilingual PDF export`
 - `fix(rtl): preserve LTR alignment for code snippets in Persian mode`
 - `docs(readme): add PostgreSQL + Prisma setup instructions`
