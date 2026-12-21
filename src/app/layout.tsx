@@ -46,12 +46,40 @@ const iranSans = localFont({
   ],
 });
 
+const appBaseUrl =
+  process.env.NEXT_PUBLIC_APP_URL &&
+  process.env.NEXT_PUBLIC_APP_URL.startsWith("http")
+    ? process.env.NEXT_PUBLIC_APP_URL
+    : "https://devdrill-one.vercel.app";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(appBaseUrl),
   title: {
     default: `${siteConfig.name} — ${siteConfig.tagline}`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
+  openGraph: {
+    type: "website",
+    url: appBaseUrl,
+    siteName: siteConfig.name,
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
+    description: siteConfig.description,
+    images: [
+      {
+        url: "/images/showcase/social-preview.png",
+        width: 1280,
+        height: 640,
+        alt: "DevDrill — AI Technical Interview & Seniority Assessment Platform",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${siteConfig.name} — ${siteConfig.tagline}`,
+    description: siteConfig.description,
+    images: ["/images/showcase/social-preview.png"],
+  },
 };
 
 export default async function RootLayout({

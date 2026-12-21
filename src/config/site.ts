@@ -2,7 +2,7 @@ export const siteConfig = {
   name: "DevDrill",
   tagline: "AI Technical Interview & Seniority Assessment Platform",
   description:
-    "Practice realistic technical interviews across 9 engineering domains with dynamic tech stacks, PDF resume ATS analysis, seniority level verdicts, and targeted weak-topic drills.",
+    "Practice realistic technical interviews across 25 engineering domains with dynamic tech stacks, private PDF resume ATS analysis, 8-tier seniority calibration, and bilingual PDF reports.",
   defaults: {
     locale: "en" as const,
     theme: "dark" as const,
